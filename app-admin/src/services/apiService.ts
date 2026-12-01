@@ -550,6 +550,7 @@ export const createBillingCheckoutIntent = async (payload: {
   includeGatewayAddon?: boolean;
   contactPhone?: string;
   sourceDescription?: string;
+  payerCpfCnpj?: string;
 }): Promise<CheckoutIntentResponse> => {
   const { data } = await apiClient.post<CheckoutIntentResponse>(
     '/api/v2/billing/checkout-intent',
@@ -563,9 +564,13 @@ export const createProductSetupRequest = async (payload: {
   includeMonthlyPlan?: boolean;
   contactPhone?: string;
   sourceDescription?: string;
+  payerCpfCnpj?: string;
 }): Promise<
   ProductSetupRequestItem & {
+    paymentProvider?: 'ASAAS' | 'PIX_MANUAL';
     pix: BillingStatusResponse['catalog']['pix'];
+    pixCopyPaste?: string | null;
+    gatewayCharge?: CheckoutIntentResponse['gatewayCharge'];
     whatsappUrl: string | null;
   }
 > => {

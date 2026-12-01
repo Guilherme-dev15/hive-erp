@@ -22,7 +22,7 @@ export class BillingWebhookGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();
-    const secret = process.env.BILLING_WEBHOOK_SECRET;
+    const secret = process.env.BILLING_WEBHOOK_SECRET || process.env.ASAAS_WEBHOOK_TOKEN;
 
     // Proteção Fail-Closed: Em produção, se o segredo não estiver configurado, bloqueia imediatamente
     if (process.env.NODE_ENV === 'production' && !secret) {

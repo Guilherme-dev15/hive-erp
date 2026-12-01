@@ -55,8 +55,9 @@ export class BillingWebhookDto {
   @IsNotEmpty()
   event: GatewayWebhookEvent | string;
 
+  @IsOptional()
   @IsObject()
-  payment: BillingWebhookPaymentDto;
+  payment?: BillingWebhookPaymentDto;
 
   @IsOptional()
   @IsObject()

@@ -104,6 +104,7 @@ describe('ModalCarrinho', () => {
 
     // 2x 100 + 1x 80 = 280
     expect(screen.getByText('Total Estimado')).toBeInTheDocument();
+    expect(screen.getByText('Pagamento combinado no WhatsApp')).toBeInTheDocument();
     expect(screen.getByText('Finalizar no WhatsApp')).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { BillingActionType, SetupRequestStatus, SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -8,6 +8,8 @@ import { CreateCheckoutIntentDto } from './dto/create-checkout-intent.dto';
 import { CreateSetupRequestDto } from './dto/create-setup-request.dto';
 import { BillingWebhookDto, GatewayWebhookEvent } from './dto/billing-webhook.dto';
 import { BillingCheckoutIntentResult, ProductSetupRequestSummary } from './billing.types';
+import { AsaasChargeResult, AsaasService, cleanAndValidateCpfCnpj } from './asaas.service';
+import { generateStaticPixBrCode } from './pix-brcode.util';
 
 @Injectable()
 export class BillingService {
@@ -15,6 +17,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly catalogService: BillingCatalogService,
     private readonly subscriptionService: SubscriptionService,
+    @Optional() private readonly asaasService?: AsaasService,
   ) {}
 
   private generateReferenceCode(prefix = 'HIVE'): string {
@@ -81,7 +84,7 @@ export class BillingService {
     const subscription = evaluateSubscriptionAccess(subRecord);
     const catalog = this.catalogService.getCatalog();
 
-    const [setupRequests, recentBillingEvents] = await Promise.all([
+    const [setupRequests, recentBillingEvents, config] = await Promise.all([
       this.prisma.productSetupRequest.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
@@ -92,6 +95,12 @@ export class BillingService {
         orderBy: { createdAt: 'desc' },
         take: 20,
       }),
+      this.prisma.config?.findUnique
+        ? this.prisma.config.findUnique({
+            where: { userId },
+            select: { cnpjEmitente: true },
+          })
+        : Promise.resolve(null),
     ]);
 
     return {
@@ -99,7 +108,39 @@ export class BillingService {
       catalog,
       setupRequests,
       recentBillingEvents,
+      payerDocument: config?.cnpjEmitente ?? null,
     };
+  }
+
+  private async maybePersistPayerDocument(
+    userId: string,
+    hasConfig: boolean,
+    currentDoc: string | null | undefined,
+    validatedDoc: string,
+  ): Promise<void> {
+    if (!hasConfig || currentDoc?.trim()) return;
+    try {
+      await this.prisma.config.update({
+        where: { userId },
+        data: { cnpjEmitente: validatedDoc },
+      });
+    } catch {
+      // Não impede geração da cobrança se o schema ou mock não suportar atualização paralela
+    }
+  }
+
+  private buildManualPixCopyPaste(
+    pix: ReturnType<BillingCatalogService['getPixConfig']>,
+    totalPriceCents: number,
+    referenceCode: string,
+  ): string | null {
+    if (!pix.configured || !pix.key) return null;
+    return generateStaticPixBrCode({
+      key: pix.key,
+      merchantName: pix.beneficiary || 'HIVE ERP',
+      amountCents: totalPriceCents,
+      txid: referenceCode,
+    });
   }
 
   async createCheckoutIntent(
@@ -134,6 +175,52 @@ export class BillingService {
 
     const contactPhone = dto.contactPhone?.trim() || null;
     const sourceDescription = dto.sourceDescription?.trim() || null;
+
+    let gatewayCharge: AsaasChargeResult | null = null;
+    let paymentProvider: 'ASAAS' | 'PIX_MANUAL' = 'PIX_MANUAL';
+
+    if (this.asaasService?.isConfigured()) {
+      const cpfCnpj = cleanAndValidateCpfCnpj(dto.payerCpfCnpj || user.config?.cnpjEmitente);
+      if (!cpfCnpj) {
+        throw new BadRequestException(
+          'Informe um CPF ou CNPJ válido para gerar sua cobrança no Asaas (Pix, Cartão ou Boleto).',
+        );
+      }
+
+      if (dto.payerCpfCnpj) {
+        await this.maybePersistPayerDocument(
+          userId,
+          Boolean(user.config),
+          user.config?.cnpjEmitente,
+          cpfCnpj,
+        );
+      }
+
+      const customerId = await this.asaasService.ensureCustomer({
+        userId,
+        name: user.config?.storeName || user.name || 'Lojista Hive ERP',
+        email: user.email,
+        cpfCnpj,
+        mobilePhone: contactPhone || user.phone || user.config?.whatsappNumber,
+      });
+
+      const chargeDescription = [
+        this.catalogService.getMonthlyPlanName(),
+        batchOption?.label,
+        gatewayAddon ? 'Módulo Checkout Online no Catálogo' : null,
+      ]
+        .filter(Boolean)
+        .join(' + ');
+
+      gatewayCharge = await this.asaasService.createCharge({
+        customerId,
+        valueCents: totalPriceCents,
+        description: `${chargeDescription} (${user.config?.storeName || user.name})`,
+        externalReference: referenceCode,
+        billingType: 'UNDEFINED',
+      });
+      paymentProvider = 'ASAAS';
+    }
 
     const whatsappMessage = this.buildWhatsappMessage({
       storeName: user.config?.storeName || user.name,
@@ -184,7 +271,7 @@ export class BillingService {
           amountCents: totalPriceCents,
           referenceCode,
           note: [
-            'Intenção Pix: Plano mensal HiveERP',
+            gatewayCharge ? 'Cobrança Asaas: Plano mensal HiveERP' : 'Intenção Pix: Plano mensal HiveERP',
             batchOption?.label,
             gatewayAddon ? 'Módulo Gateway no Catálogo' : null,
           ]
@@ -194,13 +281,26 @@ export class BillingService {
             includeMonthlyPlan: true,
             setupBatchTier: batchOption?.tier ?? null,
             setupMaxProducts: batchOption?.maxProducts ?? null,
+            setupRequestId: createdSetupId,
             includeGatewayAddon: Boolean(dto.includeGatewayAddon),
+            paymentProvider,
+            ...(gatewayCharge
+              ? {
+                  asaasPaymentId: gatewayCharge.paymentId,
+                  asaasInvoiceUrl: gatewayCharge.invoiceUrl,
+                }
+              : {}),
           },
         },
       });
 
       return createdSetupId;
     });
+
+    const pix = this.catalogService.getPixConfig();
+    const pixCopyPaste = gatewayCharge
+      ? gatewayCharge.pixCopyPaste
+      : this.buildManualPixCopyPaste(pix, totalPriceCents, referenceCode);
 
     return {
       referenceCode,
@@ -211,7 +311,10 @@ export class BillingService {
       includeGatewayAddon: Boolean(dto.includeGatewayAddon),
       gatewayAddonPriceCents,
       totalPriceCents,
-      pix: this.catalogService.getPixConfig(),
+      paymentProvider,
+      pix,
+      pixCopyPaste,
+      gatewayCharge,
       supportWhatsapp: this.catalogService.getSupportWhatsapp(),
       whatsappMessage,
       whatsappUrl,
@@ -223,7 +326,15 @@ export class BillingService {
     userId: string,
     dto: CreateSetupRequestDto,
     isSuperAdmin = false,
-  ): Promise<ProductSetupRequestSummary & { pix: ReturnType<BillingCatalogService['getPixConfig']>; whatsappUrl: string | null }> {
+  ): Promise<
+    ProductSetupRequestSummary & {
+      paymentProvider?: 'ASAAS' | 'PIX_MANUAL';
+      pix: ReturnType<BillingCatalogService['getPixConfig']>;
+      pixCopyPaste?: string | null;
+      gatewayCharge?: AsaasChargeResult | null;
+      whatsappUrl: string | null;
+    }
+  > {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { config: true },
@@ -243,6 +354,45 @@ export class BillingService {
 
     const contactPhone = dto.contactPhone?.trim() || null;
     const sourceDescription = dto.sourceDescription?.trim() || null;
+
+    let gatewayCharge: AsaasChargeResult | null = null;
+    let paymentProvider: 'ASAAS' | 'PIX_MANUAL' = 'PIX_MANUAL';
+
+    if (this.asaasService?.isConfigured()) {
+      const cpfCnpj = cleanAndValidateCpfCnpj(dto.payerCpfCnpj || user.config?.cnpjEmitente);
+      if (!cpfCnpj) {
+        throw new BadRequestException(
+          'Informe um CPF ou CNPJ válido para gerar sua cobrança no Asaas (Pix, Cartão ou Boleto).',
+        );
+      }
+
+      if (dto.payerCpfCnpj) {
+        await this.maybePersistPayerDocument(
+          userId,
+          Boolean(user.config),
+          user.config?.cnpjEmitente,
+          cpfCnpj,
+        );
+      }
+
+      const customerId = await this.asaasService.ensureCustomer({
+        userId,
+        name: user.config?.storeName || user.name || 'Lojista Hive ERP',
+        email: user.email,
+        cpfCnpj,
+        mobilePhone: contactPhone || user.phone || user.config?.whatsappNumber,
+      });
+
+      const chargeDescription = `${batchOption.label}${includeMonthlyPlan ? ' + Plano Mensal HiveERP' : ''}`;
+      gatewayCharge = await this.asaasService.createCharge({
+        customerId,
+        valueCents: totalPriceCents,
+        description: `${chargeDescription} (${user.config?.storeName || user.name})`,
+        externalReference: referenceCode,
+        billingType: 'UNDEFINED',
+      });
+      paymentProvider = 'ASAAS';
+    }
 
     const whatsappMessage = this.buildWhatsappMessage({
       storeName: user.config?.storeName || user.name,
@@ -288,6 +438,14 @@ export class BillingService {
             batchTier: batchOption.tier,
             maxProducts: batchOption.maxProducts,
             includeMonthlyPlan,
+            setupRequestId: setupRequest.id,
+            paymentProvider,
+            ...(gatewayCharge
+              ? {
+                  asaasPaymentId: gatewayCharge.paymentId,
+                  asaasInvoiceUrl: gatewayCharge.invoiceUrl,
+                }
+              : {}),
           },
         },
       });
@@ -295,9 +453,17 @@ export class BillingService {
       return setupRequest;
     });
 
+    const pix = this.catalogService.getPixConfig();
+    const pixCopyPaste = gatewayCharge
+      ? gatewayCharge.pixCopyPaste
+      : this.buildManualPixCopyPaste(pix, totalPriceCents, referenceCode);
+
     return {
       ...created,
-      pix: this.catalogService.getPixConfig(),
+      paymentProvider,
+      pix,
+      pixCopyPaste,
+      gatewayCharge,
       whatsappUrl: this.catalogService.buildWhatsappUrl(whatsappMessage),
     };
   }
@@ -358,6 +524,11 @@ export class BillingService {
       throw new BadRequestException('Payload do webhook inválido ou sem identificador de evento');
     }
 
+    const eventName = String(dto.event).toUpperCase();
+    if (!dto.payment) {
+      return { success: true, unhandledEvent: eventName };
+    }
+
     // Camada 2: Proteção Anti-Replay / Idempotência Atômica
     const existingEvent = await this.prisma.billingEvent.findFirst({
       where: {
@@ -374,8 +545,23 @@ export class BillingService {
       };
     }
 
+    // Correlaciona cobrança criada pelo Hive ERP via externalReference (ex: HIVE-PLAN-...)
+    const externalReference = dto.payment?.externalReference?.trim() || null;
+    const intentEvent =
+      externalReference && !dto.metadata?.userId
+        ? await this.prisma.billingEvent.findFirst({
+            where: {
+              referenceCode: externalReference,
+              action: {
+                in: [BillingActionType.CHECKOUT_INTENT_CREATED, BillingActionType.SETUP_REQUEST_CREATED],
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null;
+
     // Identificação do Lojista (Tenant)
-    const userId = dto.metadata?.userId || dto.payment?.externalReference;
+    const userId = dto.metadata?.userId || intentEvent?.userId || externalReference;
     if (!userId) {
       throw new BadRequestException('Identificador do lojista (userId) ausente nos metadados');
     }
@@ -392,7 +578,12 @@ export class BillingService {
       throw new NotFoundException(`Lojista ${userId} não encontrado no sistema`);
     }
 
-    const eventName = String(dto.event).toUpperCase();
+    const intentMeta = ((intentEvent?.metadata as Record<string, any> | null) ?? {});
+    const includeMonthlyPlan = intentEvent ? intentMeta.includeMonthlyPlan !== false : true;
+    const includeGatewayAddon = Boolean(
+      dto.metadata?.includeGatewayAddon ?? intentMeta.includeGatewayAddon,
+    );
+    const setupRequestId = (intentMeta.setupRequestId as string | undefined) || undefined;
     const paidCents = Math.round((Number(dto.payment?.value) || 0) * 100);
 
     // Eventos de Pagamento Confirmado (Ativação / Renovação)
@@ -402,9 +593,12 @@ export class BillingService {
     ) {
       // Camada 3: Verificação de Integridade de Valor (Anti-Fraude de Centavos)
       const basePlanCents = user.subscription?.monthlyPriceCents || 9700;
-      const expectedMinimumCents = dto.metadata?.includeGatewayAddon
-        ? basePlanCents + 4900
-        : basePlanCents;
+      const expectedMinimumCents =
+        intentEvent?.amountCents && intentEvent.amountCents > 0
+          ? intentEvent.amountCents
+          : includeGatewayAddon
+            ? basePlanCents + 4900
+            : basePlanCents;
 
       // Se o valor pago for menor que o esperado (tolerância zero para adulteração)
       if (paidCents < expectedMinimumCents) {
@@ -419,6 +613,7 @@ export class BillingService {
               gatewayEventId: dto.id,
               paymentId: dto.payment?.id,
               status: dto.payment?.status,
+              externalReference,
               flaggedAsSuspicious: true,
             },
           },
@@ -431,44 +626,43 @@ export class BillingService {
         };
       }
 
-      // Cálculo do novo período (30 dias)
       const now = new Date();
-      const currentPeriodEnd = user.subscription?.currentPeriodEnd;
-      let newPeriodEnd: Date;
+      let newPeriodEnd: Date | null = user.subscription?.currentPeriodEnd ?? null;
 
-      if (currentPeriodEnd && new Date(currentPeriodEnd).getTime() > now.getTime()) {
-        newPeriodEnd = new Date(new Date(currentPeriodEnd).getTime() + 30 * 24 * 60 * 60 * 1000);
-      } else {
-        newPeriodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      if (includeMonthlyPlan) {
+        const currentPeriodEnd = user.subscription?.currentPeriodEnd;
+        if (currentPeriodEnd && new Date(currentPeriodEnd).getTime() > now.getTime()) {
+          newPeriodEnd = new Date(new Date(currentPeriodEnd).getTime() + 30 * 24 * 60 * 60 * 1000);
+        } else {
+          newPeriodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+        }
+
+        // Atualização atômica da Subscription
+        await this.prisma.subscription.upsert({
+          where: { userId: user.id },
+          update: {
+            status: SubscriptionStatus.ACTIVE,
+            currentPeriodStart: now,
+            currentPeriodEnd: newPeriodEnd,
+            activatedAt: user.subscription?.activatedAt || now,
+            lastPaymentNote: `Pago via Gateway (${dto.payment?.billingType || 'ONLINE'}) - R$ ${(paidCents / 100).toFixed(2)}`,
+          },
+          create: {
+            userId: user.id,
+            status: SubscriptionStatus.ACTIVE,
+            monthlyPriceCents: basePlanCents,
+            trialStartsAt: now,
+            trialEndsAt: now,
+            currentPeriodStart: now,
+            currentPeriodEnd: newPeriodEnd,
+            activatedAt: now,
+            lastPaymentNote: `Pago via Gateway (${dto.payment?.billingType || 'ONLINE'}) - R$ ${(paidCents / 100).toFixed(2)}`,
+          },
+        });
       }
 
-      const isAlreadyActive = user.subscription?.status === SubscriptionStatus.ACTIVE;
-
-      // Atualização atômica da Subscription
-      await this.prisma.subscription.upsert({
-        where: { userId: user.id },
-        update: {
-          status: SubscriptionStatus.ACTIVE,
-          currentPeriodStart: now,
-          currentPeriodEnd: newPeriodEnd,
-          activatedAt: user.subscription?.activatedAt || now,
-          lastPaymentNote: `Pago via Gateway (${dto.payment?.billingType || 'ONLINE'}) - R$ ${(paidCents / 100).toFixed(2)}`,
-        },
-        create: {
-          userId: user.id,
-          status: SubscriptionStatus.ACTIVE,
-          monthlyPriceCents: basePlanCents,
-          trialStartsAt: now,
-          trialEndsAt: now,
-          currentPeriodStart: now,
-          currentPeriodEnd: newPeriodEnd,
-          activatedAt: now,
-          lastPaymentNote: `Pago via Gateway (${dto.payment?.billingType || 'ONLINE'}) - R$ ${(paidCents / 100).toFixed(2)}`,
-        },
-      });
-
       // Se contratou o Add-on de Gateway, ativa na Config da loja
-      if (dto.metadata?.includeGatewayAddon && user.config) {
+      if (includeGatewayAddon && user.config) {
         await this.prisma.config.update({
           where: { userId: user.id },
           data: {
@@ -477,31 +671,53 @@ export class BillingService {
         });
       }
 
+      // Atualiza solicitação de Implantação VIP vinculada (se houver)
+      if ((setupRequestId || externalReference) && this.prisma.productSetupRequest?.findFirst) {
+        const linkedSetup = await this.prisma.productSetupRequest.findFirst({
+          where: setupRequestId
+            ? { id: setupRequestId, userId: user.id, status: SetupRequestStatus.PENDING }
+            : { referenceCode: externalReference!, userId: user.id, status: SetupRequestStatus.PENDING },
+        });
+        if (linkedSetup) {
+          await this.prisma.productSetupRequest.update({
+            where: { id: linkedSetup.id },
+            data: {
+              status: SetupRequestStatus.PAID,
+              paidAt: now,
+            },
+          });
+        }
+      }
+
       // Registro Imutável de Auditoria
       const createdEvent = await this.prisma.billingEvent.create({
         data: {
           userId: user.id,
-          action: isAlreadyActive
-            ? BillingActionType.SUBSCRIPTION_EXTENDED
-            : BillingActionType.SUBSCRIPTION_ACTIVATED,
+          action:
+            user.subscription?.status === SubscriptionStatus.ACTIVE
+              ? BillingActionType.SUBSCRIPTION_EXTENDED
+              : BillingActionType.SUBSCRIPTION_ACTIVATED,
           amountCents: paidCents,
-          daysGranted: 30,
+          daysGranted: includeMonthlyPlan ? 30 : 0,
           referenceCode: dto.id,
-          note: `Assinatura confirmada com sucesso via Webhook do Gateway (${eventName})`,
+          note: `Pagamento confirmado com sucesso via Webhook do Gateway (${eventName})`,
           metadata: {
             gatewayEventId: dto.id,
             paymentId: dto.payment?.id,
             billingType: dto.payment?.billingType,
             status: dto.payment?.status,
-            includeGatewayAddon: Boolean(dto.metadata?.includeGatewayAddon),
+            externalReference,
+            includeMonthlyPlan,
+            includeGatewayAddon,
+            setupRequestId: setupRequestId ?? null,
           },
         },
       });
 
       return {
         success: true,
-        activated: true,
-        extendedDays: 30,
+        activated: includeMonthlyPlan,
+        extendedDays: includeMonthlyPlan ? 30 : 0,
         periodEnd: newPeriodEnd,
         billingEventId: createdEvent.id,
       };

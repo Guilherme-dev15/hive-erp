@@ -337,7 +337,26 @@ export interface BillingCatalogSummary {
     keyType: string | null;
     beneficiary: string | null;
   };
+  gateway?: {
+    configured: boolean;
+    provider: 'ASAAS' | null;
+    environment: 'sandbox' | 'production' | null;
+  };
   supportWhatsapp: string | null;
+}
+
+export interface AsaasChargeInfo {
+  provider: 'ASAAS';
+  environment: 'sandbox' | 'production';
+  paymentId: string;
+  status: string;
+  billingType: string;
+  dueDate: string;
+  invoiceUrl: string | null;
+  bankSlipUrl: string | null;
+  pixQrCodeBase64: string | null;
+  pixCopyPaste: string | null;
+  pixExpirationDate: string | null;
 }
 
 export interface ProductSetupRequestItem {
@@ -378,6 +397,7 @@ export interface BillingStatusResponse {
   catalog: BillingCatalogSummary;
   setupRequests: ProductSetupRequestItem[];
   recentBillingEvents: BillingEventItem[];
+  payerDocument?: string | null;
 }
 
 export interface CheckoutIntentResponse {
@@ -389,7 +409,10 @@ export interface CheckoutIntentResponse {
   includeGatewayAddon?: boolean;
   gatewayAddonPriceCents?: number;
   totalPriceCents: number;
+  paymentProvider?: 'ASAAS' | 'PIX_MANUAL';
   pix: BillingCatalogSummary['pix'];
+  pixCopyPaste?: string | null;
+  gatewayCharge?: AsaasChargeInfo | null;
   supportWhatsapp: string | null;
   whatsappMessage: string;
   whatsappUrl: string | null;

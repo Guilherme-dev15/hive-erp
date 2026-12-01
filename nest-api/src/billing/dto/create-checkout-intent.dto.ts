@@ -19,4 +19,9 @@ export class CreateCheckoutIntentDto {
   @IsString()
   @MaxLength(500)
   sourceDescription?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  payerCpfCnpj?: string;
 }

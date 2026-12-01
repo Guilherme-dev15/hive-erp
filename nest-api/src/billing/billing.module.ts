@@ -7,6 +7,7 @@ import { SubscriptionGuard } from './subscription.guard';
 import { BillingController } from './billing.controller';
 import { BillingWebhookController } from './billing-webhook.controller';
 import { BillingWebhookGuard } from './billing-webhook.guard';
+import { AsaasService } from './asaas.service';
 
 @Global()
 @Module({
@@ -15,6 +16,7 @@ import { BillingWebhookGuard } from './billing-webhook.guard';
   providers: [
     BillingCatalogService,
     SubscriptionService,
+    AsaasService,
     BillingService,
     SubscriptionGuard,
     BillingWebhookGuard,
@@ -22,6 +24,7 @@ import { BillingWebhookGuard } from './billing-webhook.guard';
   exports: [
     BillingCatalogService,
     SubscriptionService,
+    AsaasService,
     BillingService,
     SubscriptionGuard,
     BillingWebhookGuard,

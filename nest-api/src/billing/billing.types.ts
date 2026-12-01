@@ -1,4 +1,5 @@
 import { BillingActionType, SetupBatchTier, SetupRequestStatus, SubscriptionStatus } from '@prisma/client';
+import type { AsaasChargeResult } from './asaas.service';
 
 export interface SubscriptionAccessSummary {
   status: SubscriptionStatus;
@@ -43,6 +44,11 @@ export interface BillingCatalogSummary {
     keyType: string | null;
     beneficiary: string | null;
   };
+  gateway?: {
+    configured: boolean;
+    provider: 'ASAAS' | null;
+    environment: 'sandbox' | 'production' | null;
+  };
   supportWhatsapp: string | null;
 }
 
@@ -55,7 +61,10 @@ export interface BillingCheckoutIntentResult {
   includeGatewayAddon?: boolean;
   gatewayAddonPriceCents?: number;
   totalPriceCents: number;
+  paymentProvider?: 'ASAAS' | 'PIX_MANUAL';
   pix: BillingCatalogSummary['pix'];
+  pixCopyPaste?: string | null;
+  gatewayCharge?: AsaasChargeResult | null;
   supportWhatsapp: string | null;
   whatsappMessage: string;
   whatsappUrl: string | null;

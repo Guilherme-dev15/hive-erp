@@ -409,6 +409,19 @@ export function ModalCarrinho({
                       />
                     </div>
 
+                    {/* INFORMAÇÃO TRANSPARENTE DE PAGAMENTO NO MODO WHATSAPP */}
+                    {!isGatewayEnabled && (
+                      <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-950 space-y-1">
+                        <p className="font-bold flex items-center gap-1.5 text-emerald-900">
+                          <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                          Pagamento combinado no WhatsApp
+                        </p>
+                        <p className="text-[11px] text-emerald-900/90 leading-relaxed">
+                          Nenhuma cobrança online nesta etapa. Ao finalizar, seu pedido é reservado na loja e você combina Pix, cartão ou entrega direto no WhatsApp.
+                        </p>
+                      </div>
+                    )}
+
                     {/* SELEÇÃO DO MÉTODO DE FECHAMENTO (QUANDO GATEWAY ATIVO) */}
                     {isGatewayEnabled && (
                       <div className="pt-2 border-t border-gray-200/60 space-y-2">

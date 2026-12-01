@@ -172,10 +172,115 @@ describe('AssinaturaPage (Plano Mensal + Order Bump Setup por Lote)', () => {
 
     expect(await screen.findByText('HIVE-BUMP-20261111-AABBCC')).toBeInTheDocument();
     expect(screen.getByText('pix-chave-exemplo@hiveerp.com.br')).toBeInTheDocument();
+    expect(screen.getByText(/HiveERP Tecnologia/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Enviar Comprovante no WhatsApp/i })).toHaveAttribute(
       'href',
       'https://wa.me/5511999998888?text=Resumo%20Teste',
     );
+  });
+
+  it('quando Asaas está configurado, exige CPF/CNPJ e exibe QR Code Pix dinâmico + botão da Fatura Asaas', async () => {
+    mockGetBillingStatus.mockResolvedValue({
+      ...baseStatusResponse,
+      payerDocument: null,
+      catalog: {
+        ...baseStatusResponse.catalog,
+        gateway: { configured: true, provider: 'ASAAS', environment: 'sandbox' },
+      },
+    });
+
+    mockCreateCheckoutIntent.mockResolvedValue({
+      referenceCode: 'HIVE-PLAN-20261201-ASAAS1',
+      monthlyPlanPriceCents: 9700,
+      setupBatchTier: null,
+      setupBatchMaxProducts: null,
+      setupPriceCents: 0,
+      totalPriceCents: 9700,
+      paymentProvider: 'ASAAS',
+      pix: { configured: false, key: null, keyType: null, beneficiary: null },
+      pixCopyPaste: '000201ASAAS_COPY_PASTE',
+      gatewayCharge: {
+        provider: 'ASAAS',
+        environment: 'sandbox',
+        paymentId: 'pay_asaas_1',
+        status: 'PENDING',
+        billingType: 'UNDEFINED',
+        dueDate: '2026-12-04',
+        invoiceUrl: 'https://sandbox.asaas.com/i/pay_asaas_1',
+        bankSlipUrl: null,
+        pixQrCodeBase64: 'AAAA',
+        pixCopyPaste: '000201ASAAS_COPY_PASTE',
+        pixExpirationDate: '2026-12-04 23:59:59',
+      },
+      supportWhatsapp: '5511999998888',
+      whatsappMessage: 'Resumo',
+      whatsappUrl: 'https://wa.me/5511999998888?text=Resumo',
+      setupRequestId: null,
+    });
+
+    render(<AssinaturaPage />);
+
+    const cpfInput = await screen.findByLabelText(/CPF ou CNPJ do Responsável/i);
+    const submitBtn = screen.getByRole('button', { name: /Confirmar Assinatura Plano Pro/i });
+
+    // Sem CPF/CNPJ não deve disparar
+    fireEvent.click(submitBtn);
+    expect(mockToastError).toHaveBeenCalledWith(expect.stringMatching(/CPF.*CNPJ/i));
+    expect(mockCreateCheckoutIntent).not.toHaveBeenCalled();
+
+    fireEvent.change(cpfInput, { target: { value: '529.982.247-25' } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(mockCreateCheckoutIntent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payerCpfCnpj: '52998224725',
+        }),
+      );
+    });
+
+    expect(await screen.findByText(/Cobrança Asaas Gerada/i)).toBeInTheDocument();
+    expect(screen.getByAltText('QR Code Pix Asaas')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copiar Pix Copia e Cola/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Pagar com Cartão, Pix ou Boleto \(Fatura Asaas\)/i }),
+    ).toHaveAttribute('href', 'https://sandbox.asaas.com/i/pay_asaas_1');
+  });
+
+  it('quando nenhuma chave nem Asaas está configurada, mostra orientação clara de pagamento via WhatsApp', async () => {
+    mockGetBillingStatus.mockResolvedValue({
+      ...baseStatusResponse,
+      catalog: {
+        ...baseStatusResponse.catalog,
+        pix: { configured: false, key: null, keyType: null, beneficiary: null },
+        gateway: { configured: false, provider: null, environment: null },
+      },
+    });
+
+    mockCreateCheckoutIntent.mockResolvedValue({
+      referenceCode: 'HIVE-PLAN-NOKEY',
+      monthlyPlanPriceCents: 9700,
+      setupBatchTier: null,
+      setupBatchMaxProducts: null,
+      setupPriceCents: 0,
+      totalPriceCents: 9700,
+      paymentProvider: 'PIX_MANUAL',
+      pix: { configured: false, key: null, keyType: null, beneficiary: null },
+      pixCopyPaste: null,
+      gatewayCharge: null,
+      supportWhatsapp: '5511999998888',
+      whatsappMessage: 'Resumo',
+      whatsappUrl: 'https://wa.me/5511999998888?text=Resumo',
+      setupRequestId: null,
+    });
+
+    render(<AssinaturaPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Confirmar Assinatura Plano Pro/i }));
+
+    expect(await screen.findByText(/Pagamento assistido pelo suporte/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Receber Link de Pagamento no WhatsApp/i }),
+    ).toBeInTheDocument();
   });
 
   it('exibe alerta claro de painel bloqueado com vitrine online quando mode é blocked e permite cancelar solicitação PENDING', async () => {

@@ -92,6 +92,37 @@ export class BillingCatalogService {
     return digits.length >= 10 ? digits : null;
   }
 
+  getGatewayConfig(): BillingCatalogSummary['gateway'] {
+    const apiKey = normalizeOptionalString(
+      process.env.ASAAS_API_KEY || process.env.BILLING_GATEWAY_API_KEY,
+    );
+    if (!apiKey) {
+      return {
+        configured: false,
+        provider: null,
+        environment: null,
+      };
+    }
+
+    const rawEnv = normalizeOptionalString(process.env.ASAAS_ENV)?.toLowerCase();
+    let environment: 'sandbox' | 'production';
+    if (rawEnv === 'sandbox' || rawEnv === 'production') {
+      environment = rawEnv;
+    } else if (apiKey.includes('_hmlg_')) {
+      environment = 'sandbox';
+    } else if (apiKey.includes('_prod_')) {
+      environment = 'production';
+    } else {
+      environment = process.env.NODE_ENV === 'production' ? 'production' : 'sandbox';
+    }
+
+    return {
+      configured: true,
+      provider: 'ASAAS',
+      environment,
+    };
+  }
+
   buildWhatsappUrl(message: string): string | null {
     const whatsapp = this.getSupportWhatsapp();
     if (!whatsapp) return null;
@@ -122,6 +153,7 @@ export class BillingCatalogService {
       setupBatches: this.getSetupBatches(),
       gatewayAddon: this.getGatewayAddon(),
       pix: this.getPixConfig(),
+      gateway: this.getGatewayConfig(),
       supportWhatsapp: this.getSupportWhatsapp(),
     };
   }

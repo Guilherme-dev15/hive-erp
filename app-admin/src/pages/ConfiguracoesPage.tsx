@@ -674,6 +674,15 @@ export function ConfiguracoesPage({ onNavigate }: ConfiguracoesPageProps = {}) {
                   </div>
                 ) : (
                   <div className="mt-4 pt-3 border-t border-gray-100 space-y-3">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1 leading-relaxed">
+                      <p className="font-bold text-slate-900">
+                        Como obter suas credenciais no Mercado Pago (3 passos):
+                      </p>
+                      <p>1. Acesse <strong>mercadopago.com.br/developers</strong> → Suas integrações → selecione ou crie uma aplicação Checkout Pro.</p>
+                      <p>2. Em <strong>Credenciais de produção</strong>, copie a <em>Public Key</em> e o <em>Access Token</em> para os campos abaixo.</p>
+                      <p>3. Em <strong>Webhooks</strong>, cadastre a URL abaixo para eventos de Pagamentos (<code>payment</code>) e cole a Assinatura secreta.</p>
+                    </div>
+
                     <div>
                       <label className="block text-xs font-bold text-gray-700 mb-1">
                         Chave Pública Mercado Pago (Public Key)

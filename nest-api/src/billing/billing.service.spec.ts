@@ -351,5 +351,104 @@ describe('BillingService (Assinatura & Order Bump Setup por Lote)', () => {
         data: { hasGatewayAddon: false },
       });
     });
+
+    it('correlaciona webhook real do Asaas via externalReference ativando plano, addon e ProductSetupRequest PAID', async () => {
+      mockPrisma.billingEvent.findFirst
+        .mockResolvedValueOnce(null) // idempotency check by dto.id
+        .mockResolvedValueOnce({
+          id: 'evt-intent-1',
+          userId: 'tenant-a',
+          amountCents: 29600,
+          referenceCode: 'HIVE-BUMP-20261201-XYZ123',
+          metadata: {
+            includeMonthlyPlan: true,
+            includeGatewayAddon: true,
+            setupRequestId: 'setup-req-1',
+          },
+        });
+      mockPrisma.productSetupRequest.findFirst.mockResolvedValueOnce({
+        id: 'setup-req-1',
+        userId: 'tenant-a',
+        status: SetupRequestStatus.PENDING,
+      });
+
+      const result = await service.processWebhook({
+        id: 'evt_asaas_real_1',
+        event: 'PAYMENT_RECEIVED',
+        payment: {
+          id: 'pay_asaas_1',
+          value: 296.0,
+          status: 'RECEIVED',
+          billingType: 'PIX',
+          externalReference: 'HIVE-BUMP-20261201-XYZ123',
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.activated).toBe(true);
+      expect(mockPrisma.subscription.upsert).toHaveBeenCalled();
+      expect(mockPrisma.config.update).toHaveBeenCalledWith({
+        where: { userId: 'tenant-a' },
+        data: { hasGatewayAddon: true },
+      });
+      expect(mockPrisma.productSetupRequest.update).toHaveBeenCalledWith({
+        where: { id: 'setup-req-1' },
+        data: expect.objectContaining({ status: SetupRequestStatus.PAID }),
+      });
+    });
+
+    it('retorna 200 unhandledEvent quando webhook vem sem objeto payment (ex: evento de conta)', async () => {
+      const result = await service.processWebhook({
+        id: 'evt_ping_1',
+        event: 'PAYMENT_CREATED',
+      });
+
+      expect(result).toEqual({ success: true, unhandledEvent: 'PAYMENT_CREATED' });
+      expect(mockPrisma.subscription.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Checkout com AsaasService configurado', () => {
+    it('gera cobrança real no Asaas quando configurado e valida CPF/CNPJ obrigatório', async () => {
+      const mockAsaas = {
+        isConfigured: jest.fn().mockReturnValue(true),
+        ensureCustomer: jest.fn().mockResolvedValue('cus_123'),
+        createCharge: jest.fn().mockResolvedValue({
+          provider: 'ASAAS',
+          environment: 'sandbox',
+          paymentId: 'pay_123',
+          status: 'PENDING',
+          billingType: 'UNDEFINED',
+          dueDate: '2026-12-04',
+          invoiceUrl: 'https://sandbox.asaas.com/i/pay_123',
+          bankSlipUrl: null,
+          pixQrCodeBase64: 'BASE64_QR',
+          pixCopyPaste: '000201ASAAS',
+          pixExpirationDate: '2026-12-04 23:59:59',
+        }),
+      };
+
+      const asaasBillingService = new BillingService(
+        mockPrisma,
+        catalogService,
+        mockSubscriptionService,
+        mockAsaas as any,
+      );
+
+      await expect(asaasBillingService.createCheckoutIntent('tenant-a', {})).rejects.toThrow(
+        BadRequestException,
+      );
+
+      const res = await asaasBillingService.createCheckoutIntent('tenant-a', {
+        payerCpfCnpj: '529.982.247-25',
+      });
+
+      expect(mockAsaas.ensureCustomer).toHaveBeenCalledWith(
+        expect.objectContaining({ cpfCnpj: '52998224725' }),
+      );
+      expect(res.paymentProvider).toBe('ASAAS');
+      expect(res.gatewayCharge?.invoiceUrl).toBe('https://sandbox.asaas.com/i/pay_123');
+      expect(res.pixCopyPaste).toBe('000201ASAAS');
+    });
   });
 });

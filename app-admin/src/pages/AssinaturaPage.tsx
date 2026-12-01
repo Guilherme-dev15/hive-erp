@@ -9,11 +9,13 @@ import {
   Loader2,
   MessageCircle,
   PackagePlus,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import QRCode from 'react-qr-code';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -73,6 +75,7 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
   const [selectedBatchTier, setSelectedBatchTier] = useState<SetupBatchTier>('UP_TO_200');
   const [contactPhone, setContactPhone] = useState('');
   const [sourceDescription, setSourceDescription] = useState('');
+  const [payerCpfCnpj, setPayerCpfCnpj] = useState('');
   const [checkoutResult, setCheckoutResult] = useState<CheckoutIntentResponse | null>(null);
 
   const loadBilling = useCallback(async () => {
@@ -80,6 +83,9 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
     try {
       const data = await getBillingStatus();
       setStatusData(data);
+      if (data.payerDocument) {
+        setPayerCpfCnpj((prev) => (prev.trim() ? prev : data.payerDocument || ''));
+      }
     } catch (error) {
       console.error('Erro ao carregar assinatura:', error);
       toast.error('Não foi possível carregar os dados da assinatura.');
@@ -116,7 +122,25 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
     }
   };
 
+  const isAsaasConfigured = Boolean(catalog?.gateway?.configured);
+
+  const validatePayerDocumentForGateway = (): string | undefined => {
+    const trimmed = payerCpfCnpj.trim();
+    if (!isAsaasConfigured) {
+      return trimmed || undefined;
+    }
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length !== 11 && digits.length !== 14) {
+      toast.error('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para emitir sua cobrança.');
+      return undefined;
+    }
+    return digits;
+  };
+
   const handleCheckoutMonthly = async () => {
+    const validatedDoc = validatePayerDocumentForGateway();
+    if (isAsaasConfigured && !validatedDoc) return;
+
     setSubmitting(true);
     try {
       const result = await createBillingCheckoutIntent({
@@ -124,13 +148,19 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
         includeGatewayAddon: includeGatewayBump ? true : undefined,
         contactPhone: contactPhone.trim() || undefined,
         sourceDescription: sourceDescription.trim() || undefined,
+        payerCpfCnpj: validatedDoc,
       });
       setCheckoutResult(result);
-      toast.success('Solicitação gerada! Conclua o Pix e envie no WhatsApp.');
+      toast.success(
+        result.gatewayCharge
+          ? 'Cobrança gerada! Pague com QR Code Pix ou abra a fatura para Cartão/Boleto.'
+          : 'Solicitação gerada! Siga as instruções abaixo para concluir o pagamento.',
+      );
       await loadBilling();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erro ao gerar cobrança:', error);
-      toast.error('Erro ao gerar solicitação de assinatura.');
+      const apiMsg = error?.response?.data?.message || 'Erro ao gerar solicitação de assinatura.';
+      toast.error(Array.isArray(apiMsg) ? apiMsg[0] : apiMsg);
     } finally {
       setSubmitting(false);
     }
@@ -138,6 +168,9 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
 
   const handleStandaloneSetup = async () => {
     if (!selectedBatch) return;
+    const validatedDoc = validatePayerDocumentForGateway();
+    if (isAsaasConfigured && !validatedDoc) return;
+
     setSubmitting(true);
     try {
       const created = await createProductSetupRequest({
@@ -145,6 +178,7 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
         includeMonthlyPlan: false,
         contactPhone: contactPhone.trim() || undefined,
         sourceDescription: sourceDescription.trim() || undefined,
+        payerCpfCnpj: validatedDoc,
       });
       setCheckoutResult({
         referenceCode: created.referenceCode,
@@ -153,7 +187,10 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
         setupBatchMaxProducts: created.maxProducts,
         setupPriceCents: created.priceCents,
         totalPriceCents: created.totalPriceCents,
+        paymentProvider: created.paymentProvider,
         pix: created.pix,
+        pixCopyPaste: created.pixCopyPaste ?? null,
+        gatewayCharge: created.gatewayCharge ?? null,
         supportWhatsapp: catalog?.supportWhatsapp ?? null,
         whatsappMessage: created.whatsappMessage ?? '',
         whatsappUrl: created.whatsappUrl,
@@ -161,9 +198,10 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
       });
       toast.success(`Pedido de setup (${selectedBatch.maxProducts} produtos) registrado!`);
       await loadBilling();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erro ao solicitar setup:', error);
-      toast.error('Erro ao registrar solicitação de setup.');
+      const apiMsg = error?.response?.data?.message || 'Erro ao registrar solicitação de setup.';
+      toast.error(Array.isArray(apiMsg) ? apiMsg[0] : apiMsg);
     } finally {
       setSubmitting(false);
     }
@@ -478,12 +516,16 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
           </div>
         </div>
 
-        {/* Painel Lateral: Resumo Financeiro & Pix Assistido */}
+        {/* Painel Lateral: Resumo Financeiro & Pagamento */}
         <div className="space-y-6">
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 sm:p-7 space-y-5">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+            <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-4">
               <h3 className="font-extrabold text-gray-900 text-base">Resumo da Contratação</h3>
-              <span className="text-xs font-bold text-gray-400 font-mono">PIX ASSISTIDO</span>
+              <span className="text-[11px] font-bold text-gray-500 font-mono text-right">
+                {isAsaasConfigured
+                  ? `ASAAS • PIX / CARTÃO${catalog?.gateway?.environment === 'sandbox' ? ' (SANDBOX)' : ''}`
+                  : 'PIX ASSISTIDO'}
+              </span>
             </div>
 
             {/* Linhas da Fatura */}
@@ -510,13 +552,35 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
               <div className="pt-3 border-t border-gray-100 flex justify-between items-baseline">
                 <div>
                   <span className="text-xs text-gray-500 font-bold uppercase">Total a Pagar</span>
-                  <p className="text-[10px] text-gray-400">Ativação imediata via Pix</p>
+                  <p className="text-[10px] text-gray-400">
+                    {isAsaasConfigured ? 'Liberação automática após confirmação' : 'Ativação rápida via Pix'}
+                  </p>
                 </div>
                 <div className="text-2xl font-extrabold text-carvao">
                   {formatBRL(combinedTotalCents)}
                 </div>
               </div>
             </div>
+
+            {/* CPF / CNPJ do pagador exigido pelo Asaas */}
+            {isAsaasConfigured && (
+              <div className="pt-2 space-y-1.5">
+                <label
+                  htmlFor="payer-cpf-cnpj"
+                  className="block text-[11px] font-bold uppercase text-gray-600"
+                >
+                  CPF ou CNPJ do Responsável (obrigatório Asaas)
+                </label>
+                <input
+                  id="payer-cpf-cnpj"
+                  type="text"
+                  value={payerCpfCnpj}
+                  onChange={(e) => setPayerCpfCnpj(e.target.value)}
+                  placeholder="000.000.000-00 ou 00.000.000/0001-00"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-dourado"
+                />
+              </div>
+            )}
 
             {/* Botões de Ação */}
             <div className="space-y-2.5 pt-2">
@@ -550,34 +614,165 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
               )}
             </div>
 
-            {/* Resultado do Pix após gerar intenção */}
+            {/* Resultado da cobrança após gerar intenção */}
             {checkoutResult ? (
               <div className="pt-4 border-t border-gray-100 space-y-3">
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
                   <div className="font-bold flex items-center gap-1.5">
-                    <CheckCircle2 size={14} className="text-emerald-600" /> Solicitação Registrada
+                    <CheckCircle2 size={14} className="text-emerald-600" />
+                    {checkoutResult.gatewayCharge
+                      ? 'Cobrança Asaas Gerada • Liberação Automática'
+                      : 'Solicitação Registrada'}
                   </div>
-                  <div>Código: <strong className="font-mono">{checkoutResult.referenceCode}</strong></div>
-                  <div>Valor Pix: <strong>{formatBRL(checkoutResult.totalPriceCents)}</strong></div>
+                  <div>
+                    Código: <strong className="font-mono">{checkoutResult.referenceCode}</strong>
+                  </div>
+                  <div>
+                    Valor: <strong>{formatBRL(checkoutResult.totalPriceCents)}</strong>
+                  </div>
+                  {checkoutResult.gatewayCharge?.dueDate && (
+                    <div>
+                      Vencimento: <strong>{formatDateBR(checkoutResult.gatewayCharge.dueDate)}</strong>
+                    </div>
+                  )}
                 </div>
 
-                {checkoutResult.pix.configured && checkoutResult.pix.key ? (
-                  <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-2 text-xs">
-                    <div className="font-bold text-gray-500 uppercase text-[10px]">Chave Pix ({checkoutResult.pix.keyType || 'Chave'})</div>
-                    <div className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-gray-200">
-                      <span className="font-mono text-gray-800 truncate">{checkoutResult.pix.key}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(checkoutResult.pix.key!, 'Chave Pix')}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700"
+                {checkoutResult.gatewayCharge ? (
+                  <div className="space-y-3">
+                    {(checkoutResult.gatewayCharge.pixQrCodeBase64 ||
+                      checkoutResult.gatewayCharge.pixCopyPaste ||
+                      checkoutResult.pixCopyPaste) && (
+                      <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-200 space-y-3 text-center">
+                        <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase text-gray-600">
+                          <QrCode size={14} className="text-emerald-600" />
+                          <span>Pague agora com Pix QR Code</span>
+                        </div>
+                        <div className="bg-white p-3 rounded-xl inline-block border border-gray-100">
+                          {checkoutResult.gatewayCharge.pixQrCodeBase64 ? (
+                            <img
+                              src={`data:image/png;base64,${checkoutResult.gatewayCharge.pixQrCodeBase64}`}
+                              alt="QR Code Pix Asaas"
+                              className="w-40 h-40 mx-auto"
+                            />
+                          ) : (
+                            <QRCode
+                              value={
+                                checkoutResult.gatewayCharge.pixCopyPaste ||
+                                checkoutResult.pixCopyPaste ||
+                                ''
+                              }
+                              size={160}
+                            />
+                          )}
+                        </div>
+
+                        {(checkoutResult.gatewayCharge.pixCopyPaste || checkoutResult.pixCopyPaste) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopy(
+                                checkoutResult.gatewayCharge!.pixCopyPaste ||
+                                  checkoutResult.pixCopyPaste!,
+                                'Código Pix Copia e Cola',
+                              )
+                            }
+                            className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white border border-gray-200 hover:bg-gray-100 text-xs font-bold text-gray-800 transition"
+                          >
+                            <Copy size={13} /> Copiar Pix Copia e Cola
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {checkoutResult.gatewayCharge.invoiceUrl && (
+                      <a
+                        href={checkoutResult.gatewayCharge.invoiceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-sm"
                       >
-                        <Copy size={11} /> Copiar
-                      </button>
+                        <ExternalLink size={15} />
+                        <span>Pagar com Cartão, Pix ou Boleto (Fatura Asaas)</span>
+                      </a>
+                    )}
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1 leading-relaxed">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <ShieldCheck size={13} className="text-emerald-600" /> Como funciona:
+                      </p>
+                      <p>1. Pague o QR Code acima ou escolha Cartão/Boleto na fatura Asaas.</p>
+                      <p>2. Assim que compensar, seu plano é ativado automaticamente em segundos.</p>
+                      <p>3. Clique em &quot;Já paguei, verificar liberação&quot; acima se precisar atualizar a tela.</p>
                     </div>
                   </div>
-                ) : null}
+                ) : checkoutResult.pix.configured && checkoutResult.pix.key ? (
+                  <div className="space-y-3">
+                    <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-200 space-y-3 text-xs">
+                      <div className="text-center space-y-2">
+                        <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase text-gray-600">
+                          <QrCode size={14} className="text-emerald-600" />
+                          <span>QR Code Pix ({formatBRL(checkoutResult.totalPriceCents)})</span>
+                        </div>
+                        <div className="bg-white p-3 rounded-xl inline-block border border-gray-100">
+                          <QRCode
+                            value={checkoutResult.pixCopyPaste || checkoutResult.pix.key}
+                            size={160}
+                          />
+                        </div>
+                      </div>
 
-                {checkoutResult.whatsappUrl && (
+                      {checkoutResult.pix.beneficiary && (
+                        <div className="text-[11px] text-gray-600 text-center">
+                          Recebedor: <strong className="text-gray-900">{checkoutResult.pix.beneficiary}</strong>
+                        </div>
+                      )}
+
+                      {checkoutResult.pixCopyPaste && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(checkoutResult.pixCopyPaste!, 'Pix Copia e Cola')}
+                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white border border-gray-200 hover:bg-gray-100 text-xs font-bold text-gray-800 transition"
+                        >
+                          <Copy size={13} /> Copiar Pix Copia e Cola
+                        </button>
+                      )}
+
+                      <div className="space-y-1">
+                        <div className="font-bold text-gray-500 uppercase text-[10px]">
+                          Chave Pix ({checkoutResult.pix.keyType || 'Chave'})
+                        </div>
+                        <div className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-gray-200">
+                          <span className="font-mono text-gray-800 truncate">{checkoutResult.pix.key}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(checkoutResult.pix.key!, 'Chave Pix')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700"
+                          >
+                            <Copy size={11} /> Copiar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1 leading-relaxed">
+                      <p className="font-bold text-slate-900">Passo a passo da liberação:</p>
+                      <p>1. Escaneie o QR Code ou copie a chave Pix acima.</p>
+                      <p>2. Envie o comprovante no WhatsApp pelo botão abaixo.</p>
+                      <p>3. Liberamos seu acesso imediatamente no sistema.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2 leading-relaxed">
+                    <p className="font-bold">Pagamento assistido pelo suporte</p>
+                    <p>
+                      Seu pedido foi registrado com o código{' '}
+                      <strong className="font-mono">{checkoutResult.referenceCode}</strong>. Clique no
+                      botão abaixo para receber o link de pagamento ou chave Pix oficial direto no WhatsApp.
+                    </p>
+                  </div>
+                )}
+
+                {checkoutResult.whatsappUrl ? (
                   <a
                     href={checkoutResult.whatsappUrl}
                     target="_blank"
@@ -585,13 +780,30 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
                     className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm"
                   >
                     <MessageCircle size={15} />
-                    <span>Enviar Comprovante no WhatsApp</span>
+                    <span>
+                      {checkoutResult.gatewayCharge
+                        ? 'Falar com Suporte no WhatsApp'
+                        : checkoutResult.pix.configured
+                        ? 'Enviar Comprovante no WhatsApp'
+                        : 'Receber Link de Pagamento no WhatsApp'}
+                    </span>
                   </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(checkoutResult.whatsappMessage, 'Resumo da solicitação')}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition"
+                  >
+                    <Copy size={14} />
+                    <span>Copiar Resumo da Solicitação</span>
+                  </button>
                 )}
               </div>
             ) : (
               <div className="pt-3 border-t border-gray-100 text-[11px] text-gray-500 leading-relaxed">
-                Após clicar em confirmar, você receberá a chave Pix e o botão para enviar o comprovante diretamente ao suporte técnico para liberação imediata.
+                {isAsaasConfigured
+                  ? 'Ao confirmar, geramos na hora sua fatura Asaas com QR Code Pix dinâmico, Cartão de Crédito e Boleto com ativação automática.'
+                  : 'Ao confirmar, geramos na hora o QR Code Pix e os dados de pagamento com liberação rápida pelo suporte.'}
               </div>
             )}
           </div>
