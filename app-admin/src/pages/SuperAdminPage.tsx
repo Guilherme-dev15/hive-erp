@@ -26,6 +26,7 @@ import {
   updateSuperAdminSetupRequest,
   updateTenantSubscription,
 } from '../services/apiService';
+import { getCatalogUrl } from '../utils/catalogUrl';
 import type {
   ProdutoAdmin,
   SetupRequestStatus,
@@ -99,7 +100,7 @@ const REMARKETING_TEMPLATES: RemarketingTemplate[] = [
     badge: 'Recuperação',
     badgeColor: 'bg-red-50 text-red-800 border-red-200',
     getText: (t) => {
-      const publicLink = t.slug ? `https://hive-erp.vercel.app/c/${t.slug}` : 'seu catálogo';
+      const publicLink = getCatalogUrl(t.slug) || 'seu catálogo';
       return `Olá, ${t.name}! Tudo bem?\n\nNotamos que o período de teste do painel da sua loja *${t.storeName}* encerrou, mas sua *Vitrine Pública continua 100% online* no ar (${publicLink}) recebendo clientes!\n\nPara que você volte a gerenciar seus pedidos, estoque e cadastros sem perder nenhuma venda, preparamos uma liberação imediata via Pix.\n\nVamos reativar seu acesso completo hoje?`;
     },
   },

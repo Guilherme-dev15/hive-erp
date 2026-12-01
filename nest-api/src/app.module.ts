@@ -17,7 +17,6 @@ import { PaymentsModule } from './payments/payments.module';
 import { CustomersModule } from './customers/customers.module';
 import { LoggerModule } from 'nestjs-pino';
 import { PublicCatalogModule } from './public-catalog/public-catalog.module';
-import { PreviewMigrationModule } from './preview-migration/preview-migration.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { BillingModule } from './billing/billing.module';
 import { SuperAdminModule } from './super-admin/super-admin.module';
@@ -52,7 +51,6 @@ import { SuperAdminModule } from './super-admin/super-admin.module';
     DashboardModule,
     PaymentsModule,
     PublicCatalogModule,
-    PreviewMigrationModule,
     CampaignsModule,
     CustomersModule,
     SuperAdminModule,

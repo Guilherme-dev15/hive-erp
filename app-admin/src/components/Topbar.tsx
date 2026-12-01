@@ -48,16 +48,16 @@ const MODULOS_SISTEMA: Array<{
 }> = [
   {
     id: 'pedidos',
-    nome: 'Pedidos & Emissão de NF-e',
-    descricao: 'Emitir nota fiscal SEFAZ, orçamentos e vendas balcão',
-    keywords: ['nfe', 'nf-e', 'nota fiscal', 'danfe', 'sefaz', 'orçamento', 'venda', 'pedido'],
+    nome: 'Pedidos, Orçamentos & Comprovantes',
+    descricao: 'Gerenciar vendas, orçamentos, comprovantes e declaração de conteúdo',
+    keywords: ['comprovante', 'recibo', 'declaracao', 'orçamento', 'venda', 'pedido'],
     icon: FileText,
   },
   {
     id: 'produtos',
     nome: 'Catálogo de Produtos & Estoque',
-    descricao: 'Produtos, controle de estoque, importação XML e variantes',
-    keywords: ['produto', 'estoque', 'xml', 'nfe import', 'catalogo', 'grade', 'variante'],
+    descricao: 'Produtos, controle de estoque, entrada por XML de compra e variantes',
+    keywords: ['produto', 'estoque', 'xml', 'compra', 'catalogo', 'grade', 'variante'],
     icon: Package,
   },
   {
@@ -83,9 +83,9 @@ const MODULOS_SISTEMA: Array<{
   },
   {
     id: 'configuracoes',
-    nome: 'Configurações & Dados Fiscais',
-    descricao: 'CNPJ emitente, Inscrição Estadual, logotipo e cores',
-    keywords: ['configuracao', 'cnpj', 'ie', 'fiscal', 'loja', 'slug', 'cor'],
+    nome: 'Configurações da Loja',
+    descricao: 'Dados da empresa, CNPJ/CPF, logotipo, cores e checkout',
+    keywords: ['configuracao', 'cnpj', 'cpf', 'comprovante', 'checkout', 'loja', 'slug', 'cor'],
     icon: Settings,
   },
 ];
@@ -277,7 +277,7 @@ export function Topbar({ paginaAtual, onOpenMobile, onNavigate }: TopbarProps) {
             ref={inputRef}
             type="text"
             role="searchbox"
-            placeholder="Buscar produtos, clientes, NF-e, módulos... (Ctrl+K)"
+            placeholder="Buscar produtos, clientes, pedidos, módulos... (Ctrl+K)"
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);

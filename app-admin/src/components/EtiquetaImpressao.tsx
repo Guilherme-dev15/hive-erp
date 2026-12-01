@@ -15,7 +15,7 @@ export const EtiquetaImpressao = forwardRef<
 >(({ produtos, config }, ref) => {
   // 🔥 URL DE PRODUÇÃO FIXA
   // Isso garante que a etiqueta funcione sempre, não importa de onde foi impressa
-  const baseUrl = 'https://hive-erp.vercel.app';
+  const baseUrl = 'https://app.hiveerp.com.br';
 
   return (
     <div style={{ display: 'none' }}>

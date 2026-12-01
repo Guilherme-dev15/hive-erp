@@ -92,4 +92,42 @@ describe('ConfiguracoesPage', () => {
       expect(toast.success).toHaveBeenCalledWith('Loja atualizada com sucesso!');
     });
   });
+
+  it('exibe apenas Dados da Empresa & Comprovantes sem campos de SEFAZ/NF-e e envia cnpjEmitente e nfeProximoNumero', async () => {
+    mockGetConfig.mockResolvedValue({
+      storeName: 'Loja Teste',
+      slug: 'loja-teste',
+      primaryColor: '#D4AF37',
+      secondaryColor: '#343434',
+      cnpjEmitente: '12.345.678/0001-90',
+      nfeProximoNumero: 7,
+    });
+    mockSaveConfig.mockResolvedValue({});
+
+    const { container } = render(<ConfiguracoesPage />);
+
+    expect(await screen.findByText('Dados da Empresa & Comprovantes')).toBeInTheDocument();
+    expect(screen.queryByText(/Emissão Fiscal \(NF-e \/ SEFAZ\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Série da NF-e/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inscrição Estadual/i)).not.toBeInTheDocument();
+
+    const cnpjInput = container.querySelector('input[name="cnpjEmitente"]') as HTMLInputElement;
+    const numeroInput = container.querySelector('input[name="nfeProximoNumero"]') as HTMLInputElement;
+    expect(cnpjInput).toBeTruthy();
+    expect(numeroInput).toBeTruthy();
+
+    fireEvent.change(cnpjInput, { target: { name: 'cnpjEmitente', value: '98.765.432/0001-10' } });
+    fireEvent.change(numeroInput, { target: { name: 'nfeProximoNumero', value: '15' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Configurações/i }));
+
+    await waitFor(() => {
+      expect(mockSaveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cnpjEmitente: '98.765.432/0001-10',
+          nfeProximoNumero: 15,
+        }),
+      );
+    });
+  });
 });

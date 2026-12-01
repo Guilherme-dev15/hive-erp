@@ -209,6 +209,8 @@ export function ConfiguracoesPage({ onNavigate }: ConfiguracoesPageProps = {}) {
         packagingCost: Number(formData.packagingCost) || 0,
         lowStockThreshold: Number(formData.lowStockThreshold) || 0,
         warrantyText: formData.warrantyText || '',
+        cnpjEmitente: formData.cnpjEmitente?.trim() || undefined,
+        nfeProximoNumero: Math.max(1, Number(formData.nfeProximoNumero) || 1),
         checkoutMode: formData.checkoutMode || 'WHATSAPP',
         gatewayProvider: formData.gatewayProvider || undefined,
         gatewayPublicKey: formData.gatewayPublicKey?.trim() || undefined,
@@ -778,92 +780,38 @@ export function ConfiguracoesPage({ onNavigate }: ConfiguracoesPageProps = {}) {
             />
           </motion.div>
 
-          {/* --- 5. EMISSÃO FISCAL (NF-e / SEFAZ) --- */}
+          {/* --- 5. DADOS DA EMPRESA & COMPROVANTES --- */}
           <motion.div
             variants={itemVariants}
             className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm lg:col-span-2"
           >
             <SectionHeader
               icon={FileCheck}
-              title="Emissão Fiscal (NF-e / SEFAZ)"
-              description="Parâmetros para faturamento e emissão de notas fiscais eletrônicas."
+              title="Dados da Empresa & Comprovantes"
+              description="Informações usadas nos comprovantes de venda e declarações de conteúdo (o Hive ERP não realiza emissão fiscal na SEFAZ)."
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <InputGroup
-                label="CNPJ do Emitente"
-                description="CNPJ da sua empresa cadastrada na SEFAZ."
+                label="CPF ou CNPJ da Loja"
+                description="Exibido nos comprovantes de venda e declarações de envio (opcional)."
               >
                 <input
                   name="cnpjEmitente"
                   value={formData.cnpjEmitente || ''}
                   onChange={handleChange}
-                  placeholder="00.000.000/0001-00"
+                  placeholder="00.000.000/0001-00 ou 000.000.000-00"
                   className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-medium"
                 />
               </InputGroup>
 
               <InputGroup
-                label="Inscrição Estadual (IE)"
-                description="Número de IE estadual ativo."
-              >
-                <input
-                  name="inscricaoEstadual"
-                  value={formData.inscricaoEstadual || ''}
-                  onChange={handleChange}
-                  placeholder="Ex: 123.456.789.000"
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-medium"
-                />
-              </InputGroup>
-
-              <InputGroup
-                label="Regime Tributário"
-                description="Classificação fiscal da empresa."
-              >
-                <select
-                  name="regimeTributario"
-                  value={formData.regimeTributario || 'SIMPLES_NACIONAL'}
-                  onChange={handleChange}
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-medium"
-                >
-                  <option value="SIMPLES_NACIONAL">Simples Nacional (MEI / ME / EPP)</option>
-                  <option value="LUCRO_PRESUMIDO">Lucro Presumido</option>
-                  <option value="LUCRO_REAL">Lucro Real</option>
-                </select>
-              </InputGroup>
-
-              <InputGroup
-                label="Natureza da Operação"
-                description="CFOP padrão nas emissões."
-              >
-                <input
-                  name="naturezaOperacao"
-                  value={formData.naturezaOperacao || 'Venda de mercadoria'}
-                  onChange={handleChange}
-                  placeholder="Ex: Venda de mercadoria adquirida de terceiros"
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-medium"
-                />
-              </InputGroup>
-
-              <InputGroup
-                label="Série da NF-e"
-                description="Série autorizada pela SEFAZ."
+                label="Próximo Nº do Comprovante de Venda"
+                description="Numeração sequencial dos recibos internos gerados nos pedidos."
               >
                 <input
                   type="number"
-                  name="nfeSerie"
-                  value={formData.nfeSerie || 1}
-                  onChange={handleChange}
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-medium"
-                />
-              </InputGroup>
-
-              <InputGroup
-                label="Próximo Número de Nota"
-                description="Numeração sequencial."
-              >
-                <input
-                  type="number"
+                  min={1}
                   name="nfeProximoNumero"
                   value={formData.nfeProximoNumero || 1}
                   onChange={handleChange}

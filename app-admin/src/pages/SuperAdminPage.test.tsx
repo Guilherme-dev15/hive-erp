@@ -159,7 +159,7 @@ describe('SuperAdminPage (Gestão de Lojas, Trials e Order Bumps)', () => {
   });
 
   it('abre modal de remarketing e permite selecionar template e copiar mensagem WhatsApp', async () => {
-    render(<SuperAdminPage />);
+    const { container } = render(<SuperAdminPage />);
 
     expect(await screen.findByText('Pratas do Brasil')).toBeInTheDocument();
 
@@ -169,5 +169,11 @@ describe('SuperAdminPage (Gestão de Lojas, Trials e Order Bumps)', () => {
     expect(await screen.findByText(/Remarketing de Vendas ERP/i)).toBeInTheDocument();
     expect(screen.getByText(/Alerta de Expiração de Trial/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Abrir WhatsApp/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Resgate de Loja Expirada/i));
+    const messageBox = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(messageBox).toBeTruthy();
+    expect(messageBox.value).toContain('pratas-brasil');
+    expect(messageBox.value).not.toContain('hive-erp.vercel.app/c/');
   });
 });
