@@ -44,6 +44,10 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   const [smsSent, setSmsSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const phoneAuthEnabled =
+    String((import.meta.env.VITE_ENABLE_PHONE_AUTH as string | undefined) ?? '')
+      .trim()
+      .toLowerCase() === 'true';
 
   const handleGoogleLogin = async () => {
     try {
@@ -168,7 +172,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
             {mode === 'login' && 'Gestão inteligente, vitrine virtual e fotos profissionais para sua marca.'}
             {mode === 'register' && 'Crie sua conta com e-mail válido (confirmação obrigatória) e ganhe 14 dias grátis.'}
             {mode === 'forgot' && 'Digite seu e-mail para receber as instruções de recuperação.'}
-            {mode === 'phone' && 'Entre ou crie sua conta com verificação via código SMS no seu celular.'}
+            {phoneAuthEnabled && mode === 'phone' && 'Entre ou crie sua conta com verificação via código SMS no seu celular.'}
           </p>
         </div>
 
@@ -191,45 +195,46 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
               </span>
             </button>
 
-            {mode !== 'phone' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('phone');
-                  setSmsSent(false);
-                  setSmsCode('');
-                }}
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-xl text-xs transition"
-              >
-                <Phone size={15} className="text-emerald-600" />
-                <span>Entrar ou criar conta com Telefone (SMS)</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setSmsSent(false);
-                }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-xl text-xs transition"
-              >
-                <Mail size={15} className="text-amber-700" />
-                <span>Entrar com E-mail e Senha</span>
-              </button>
-            )}
+            {phoneAuthEnabled &&
+              (mode !== 'phone' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('phone');
+                    setSmsSent(false);
+                    setSmsCode('');
+                  }}
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-xl text-xs transition"
+                >
+                  <Phone size={15} className="text-emerald-600" />
+                  <span>Entrar ou criar conta com Telefone (SMS)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setSmsSent(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold rounded-xl text-xs transition"
+                >
+                  <Mail size={15} className="text-amber-700" />
+                  <span>Entrar com E-mail e Senha</span>
+                </button>
+              ))}
 
             <div className="relative flex items-center justify-center pt-2">
               <div className="border-t border-gray-200 w-full" />
               <span className="bg-white px-3 text-[11px] uppercase tracking-wider text-gray-400 font-semibold absolute">
-                {mode === 'phone' ? 'verificação por SMS' : 'ou com e-mail e senha'}
+                {phoneAuthEnabled && mode === 'phone' ? 'verificação por SMS' : 'ou com e-mail e senha'}
               </span>
             </div>
           </div>
         )}
 
         {/* Formulário Telefone SMS */}
-        {mode === 'phone' ? (
+        {phoneAuthEnabled && mode === 'phone' ? (
           <form onSubmit={handlePhoneSubmit} className="mt-5 space-y-3 text-left">
             <div id="recaptcha-phone-container" />
             {!smsSent ? (

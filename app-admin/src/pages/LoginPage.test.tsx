@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LoginPage } from './LoginPage';
 
 const mockSignInWithGoogle = vi.fn();
@@ -35,6 +35,10 @@ describe('LoginPage', () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('renderiza o formulário inicial de login com opção Google e e-mail', () => {
     render(<LoginPage />);
 
@@ -42,6 +46,7 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: /Continuar com Google/i })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('seuemail@exemplo.com')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar no Painel/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Telefone \(SMS\)/i })).not.toBeInTheDocument();
   });
 
   it('permite alternar para o modo de cadastro de conta', () => {
@@ -110,6 +115,7 @@ describe('LoginPage', () => {
   });
 
   it('permite alternar para login via telefone SMS e confirmar o código de 6 dígitos', async () => {
+    vi.stubEnv('VITE_ENABLE_PHONE_AUTH', 'true');
     mockSendPhoneCode.mockResolvedValueOnce(undefined);
     mockConfirmPhoneCode.mockResolvedValueOnce(undefined);
 
