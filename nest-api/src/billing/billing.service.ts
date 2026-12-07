@@ -11,6 +11,23 @@ import { BillingCheckoutIntentResult, ProductSetupRequestSummary } from './billi
 import { AsaasChargeResult, AsaasService, cleanAndValidateCpfCnpj } from './asaas.service';
 import { generateStaticPixBrCode } from './pix-brcode.util';
 
+export interface BillingWebhookProcessResult {
+  success: boolean;
+  idempotent?: boolean;
+  ignored?: boolean;
+  activated?: boolean;
+  extendedDays?: number;
+  periodEnd?: Date | null;
+  billingEventId?: string;
+  flagged?: boolean;
+  processed?: boolean;
+  canceled?: boolean;
+  event?: string;
+  unhandledEvent?: string;
+  message?: string;
+  eventId?: string;
+}
+
 @Injectable()
 export class BillingService {
   constructor(
@@ -516,16 +533,93 @@ export class BillingService {
     });
   }
 
+  private async findAccountedPaymentEvent(userId: string, paymentId?: string) {
+    if (!paymentId) return null;
+    return this.prisma.billingEvent.findFirst({
+      where: {
+        userId,
+        action: {
+          in: [
+            BillingActionType.SUBSCRIPTION_ACTIVATED,
+            BillingActionType.SUBSCRIPTION_EXTENDED,
+          ],
+        },
+        metadata: {
+          path: ['paymentId'],
+          equals: paymentId,
+        },
+      },
+    });
+  }
+
+  private async findPendingLinkedSetupRequest(
+    userId: string,
+    setupRequestId?: string,
+    externalReference?: string | null,
+  ) {
+    if ((!setupRequestId && !externalReference) || !this.prisma.productSetupRequest?.findFirst) {
+      return null;
+    }
+    return this.prisma.productSetupRequest.findFirst({
+      where: setupRequestId
+        ? { id: setupRequestId, userId, status: SetupRequestStatus.PENDING }
+        : { referenceCode: externalReference!, userId, status: SetupRequestStatus.PENDING },
+    });
+  }
+
+  private async cancelSubscriptionFromWebhook(params: {
+    user: { id: string; subscription?: unknown; config?: { hasGatewayAddon?: boolean } | null };
+    paidCents: number;
+    dto: BillingWebhookDto;
+    eventName: string;
+    note: string;
+  }): Promise<BillingWebhookProcessResult> {
+    if (params.user.subscription) {
+      await this.prisma.subscription.update({
+        where: { userId: params.user.id },
+        data: { status: SubscriptionStatus.CANCELED },
+      });
+    }
+
+    if (params.user.config?.hasGatewayAddon) {
+      await this.prisma.config.update({
+        where: { userId: params.user.id },
+        data: { hasGatewayAddon: false },
+      });
+    }
+
+    await this.prisma.billingEvent.create({
+      data: {
+        userId: params.user.id,
+        action: BillingActionType.SUBSCRIPTION_CANCELED,
+        amountCents: params.paidCents,
+        referenceCode: params.dto.id,
+        note: params.note,
+        metadata: {
+          gatewayEventId: params.dto.id,
+          paymentId: params.dto.payment?.id,
+        },
+      },
+    });
+
+    return { success: true, canceled: true, event: params.eventName };
+  }
+
   /**
    * Processamento Seguro e Idempotente de Webhooks do Gateway de Faturamento (Anti-Fraude Zero Trust)
    */
-  async processWebhook(dto: BillingWebhookDto) {
+  async processWebhook(dto: BillingWebhookDto): Promise<BillingWebhookProcessResult> {
     if (!dto || !dto.id) {
       throw new BadRequestException('Payload do webhook inválido ou sem identificador de evento');
     }
 
     const eventName = String(dto.event).toUpperCase();
     if (!dto.payment) {
+      return { success: true, unhandledEvent: eventName };
+    }
+
+    const handledEvents = new Set<string>(Object.values(GatewayWebhookEvent));
+    if (!handledEvents.has(eventName)) {
       return { success: true, unhandledEvent: eventName };
     }
 
@@ -561,9 +655,17 @@ export class BillingService {
         : null;
 
     // Identificação do Lojista (Tenant)
-    const userId = dto.metadata?.userId || intentEvent?.userId || externalReference;
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const resolvedFromKnownSource = dto.metadata?.userId || intentEvent?.userId || null;
+    const userId =
+      resolvedFromKnownSource ||
+      (externalReference && UUID_REGEX.test(externalReference) ? externalReference : null);
     if (!userId) {
-      throw new BadRequestException('Identificador do lojista (userId) ausente nos metadados');
+      return {
+        success: true,
+        ignored: true,
+        message: 'Cobrança externa não vinculada ao Hive ERP ignorada',
+      };
     }
 
     const user = await this.prisma.user.findUnique({
@@ -591,6 +693,17 @@ export class BillingService {
       eventName === GatewayWebhookEvent.PAYMENT_RECEIVED ||
       eventName === GatewayWebhookEvent.PAYMENT_CONFIRMED
     ) {
+      // Idempotência por payment.id (evita duplicar +30d entre PAYMENT_CONFIRMED e PAYMENT_RECEIVED no cartão)
+      const alreadyAccountedPayment = await this.findAccountedPaymentEvent(user.id, dto.payment?.id);
+      if (alreadyAccountedPayment) {
+        return {
+          success: true,
+          idempotent: true,
+          message: 'Pagamento já contabilizado anteriormente',
+          eventId: alreadyAccountedPayment.id,
+        };
+      }
+
       // Camada 3: Verificação de Integridade de Valor (Anti-Fraude de Centavos)
       const basePlanCents = user.subscription?.monthlyPriceCents || 9700;
       const expectedMinimumCents =
@@ -672,21 +785,19 @@ export class BillingService {
       }
 
       // Atualiza solicitação de Implantação VIP vinculada (se houver)
-      if ((setupRequestId || externalReference) && this.prisma.productSetupRequest?.findFirst) {
-        const linkedSetup = await this.prisma.productSetupRequest.findFirst({
-          where: setupRequestId
-            ? { id: setupRequestId, userId: user.id, status: SetupRequestStatus.PENDING }
-            : { referenceCode: externalReference!, userId: user.id, status: SetupRequestStatus.PENDING },
+      const linkedSetup = await this.findPendingLinkedSetupRequest(
+        user.id,
+        setupRequestId,
+        externalReference,
+      );
+      if (linkedSetup) {
+        await this.prisma.productSetupRequest.update({
+          where: { id: linkedSetup.id },
+          data: {
+            status: SetupRequestStatus.PAID,
+            paidAt: now,
+          },
         });
-        if (linkedSetup) {
-          await this.prisma.productSetupRequest.update({
-            where: { id: linkedSetup.id },
-            data: {
-              status: SetupRequestStatus.PAID,
-              paidAt: now,
-            },
-          });
-        }
       }
 
       // Registro Imutável de Auditoria
@@ -728,7 +839,10 @@ export class BillingService {
       const now = new Date();
       const currentPeriodEnd = user.subscription?.currentPeriodEnd;
 
-      if (!currentPeriodEnd || new Date(currentPeriodEnd).getTime() <= now.getTime()) {
+      if (
+        user.subscription &&
+        (!currentPeriodEnd || new Date(currentPeriodEnd).getTime() <= now.getTime())
+      ) {
         await this.prisma.subscription.update({
           where: { userId: user.id },
           data: { status: SubscriptionStatus.EXPIRED },
@@ -752,38 +866,52 @@ export class BillingService {
       return { success: true, processed: true, event: eventName };
     }
 
-    // Eventos de Estorno / Reembolso / Cancelamento
-    if (
-      eventName === GatewayWebhookEvent.PAYMENT_REFUNDED ||
-      eventName === GatewayWebhookEvent.PAYMENT_DELETED
-    ) {
-      await this.prisma.subscription.update({
-        where: { userId: user.id },
-        data: { status: SubscriptionStatus.CANCELED },
+    // Evento de Estorno / Reembolso
+    if (eventName === GatewayWebhookEvent.PAYMENT_REFUNDED) {
+      return this.cancelSubscriptionFromWebhook({
+        user,
+        paidCents,
+        dto,
+        eventName,
+        note: `Assinatura cancelada por reembolso/estorno de pagamento (${eventName})`,
       });
+    }
 
-      if (user.config?.hasGatewayAddon) {
-        await this.prisma.config.update({
-          where: { userId: user.id },
-          data: { hasGatewayAddon: false },
+    // Exclusão de cobrança: só cancela assinatura se o payment.id já havia sido contabilizado
+    if (eventName === GatewayWebhookEvent.PAYMENT_DELETED) {
+      const accountedPayment = await this.findAccountedPaymentEvent(user.id, dto.payment?.id);
+      if (accountedPayment) {
+        return this.cancelSubscriptionFromWebhook({
+          user,
+          paidCents,
+          dto,
+          eventName,
+          note: `Assinatura cancelada por exclusão de pagamento já contabilizado (${eventName})`,
         });
       }
 
-      await this.prisma.billingEvent.create({
-        data: {
-          userId: user.id,
-          action: BillingActionType.SUBSCRIPTION_CANCELED,
-          amountCents: paidCents,
-          referenceCode: dto.id,
-          note: `Assinatura cancelada por reembolso/estorno de pagamento (${eventName})`,
-          metadata: {
-            gatewayEventId: dto.id,
-            paymentId: dto.payment?.id,
+      const linkedSetup = await this.findPendingLinkedSetupRequest(
+        user.id,
+        setupRequestId,
+        externalReference,
+      );
+      if (linkedSetup) {
+        await this.prisma.productSetupRequest.update({
+          where: { id: linkedSetup.id },
+          data: {
+            status: SetupRequestStatus.CANCELED,
+            canceledAt: new Date(),
           },
-        },
-      });
+        });
+      }
 
-      return { success: true, canceled: true, event: eventName };
+      return {
+        success: true,
+        canceled: false,
+        ignored: true,
+        event: eventName,
+        message: 'Cobrança pendente removida no gateway sem impactar assinatura ativa/trial',
+      };
     }
 
     return { success: true, unhandledEvent: eventName };

@@ -75,6 +75,12 @@ describe('BillingWebhookGuard (Segurança Criptográfica & Anti-Fraude)', () => 
       expect(guard.canActivate(context)).toBe(true);
     });
 
+    it('permite quando BILLING_WEBHOOK_SECRET contém quebra de linha/espaço residual', () => {
+      process.env.BILLING_WEBHOOK_SECRET = `${SECRET}\r\n`;
+      const context = createMockContext({ 'asaas-access-token': ` ${SECRET} ` }, { event: 'PAYMENT_RECEIVED' });
+      expect(guard.canActivate(context)).toBe(true);
+    });
+
     it('rejeita quando o asaas-access-token for incorreto', () => {
       const context = createMockContext({ 'asaas-access-token': 'wrong-token' }, {});
       expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);

@@ -406,6 +406,120 @@ describe('BillingService (Assinatura & Order Bump Setup por Lote)', () => {
       expect(result).toEqual({ success: true, unhandledEvent: 'PAYMENT_CREATED' });
       expect(mockPrisma.subscription.upsert).not.toHaveBeenCalled();
     });
+
+    it('evita duplicar +30d quando PAYMENT_RECEIVED chega para payment.id já confirmado em PAYMENT_CONFIRMED', async () => {
+      mockPrisma.billingEvent.findFirst
+        .mockResolvedValueOnce(null) // dto.id não visto antes
+        .mockResolvedValueOnce({
+          id: 'evt-card-confirmed',
+          userId: 'tenant-a',
+          action: BillingActionType.SUBSCRIPTION_ACTIVATED,
+        });
+
+      const result = await service.processWebhook({
+        id: 'evt_received_after_confirmed',
+        event: 'PAYMENT_RECEIVED',
+        payment: {
+          id: 'pay_card_123',
+          value: 97.0,
+          status: 'RECEIVED',
+          billingType: 'CREDIT_CARD',
+        },
+        metadata: { userId: 'tenant-a' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.idempotent).toBe(true);
+      expect(result.eventId).toBe('evt-card-confirmed');
+      expect(mockPrisma.subscription.upsert).not.toHaveBeenCalled();
+    });
+
+    it('não cancela assinatura ativa nem remove addon ao receber PAYMENT_DELETED de cobrança pendente', async () => {
+      mockPrisma.billingEvent.findFirst
+        .mockResolvedValueOnce(null) // dto.id não visto antes
+        .mockResolvedValueOnce({
+          id: 'evt-intent-pending',
+          userId: 'tenant-a',
+          amountCents: 24600,
+          referenceCode: 'HIVE-BUMP-PENDING-1',
+          metadata: {
+            includeMonthlyPlan: true,
+            setupRequestId: 'setup-pending-1',
+          },
+        })
+        .mockResolvedValueOnce(null); // payment.id nunca gerou ativação
+      mockPrisma.user.findUnique.mockResolvedValueOnce({
+        id: 'tenant-a',
+        config: { hasGatewayAddon: true },
+        subscription: { status: SubscriptionStatus.ACTIVE },
+      });
+      mockPrisma.productSetupRequest.findFirst.mockResolvedValueOnce({
+        id: 'setup-pending-1',
+        userId: 'tenant-a',
+        status: SetupRequestStatus.PENDING,
+      });
+
+      const result = await service.processWebhook({
+        id: 'evt_deleted_pending',
+        event: 'PAYMENT_DELETED',
+        payment: {
+          id: 'pay_pending_999',
+          value: 246.0,
+          status: 'DELETED',
+          externalReference: 'HIVE-BUMP-PENDING-1',
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.canceled).toBe(false);
+      expect(result.ignored).toBe(true);
+      expect(mockPrisma.subscription.update).not.toHaveBeenCalled();
+      expect(mockPrisma.config.update).not.toHaveBeenCalled();
+      expect(mockPrisma.productSetupRequest.update).toHaveBeenCalledWith({
+        where: { id: 'setup-pending-1' },
+        data: expect.objectContaining({ status: SetupRequestStatus.CANCELED }),
+      });
+    });
+
+    it('retorna unhandledEvent para eventos não mapeados mesmo quando contêm objeto payment', async () => {
+      const result = await service.processWebhook({
+        id: 'evt_created_with_payment',
+        event: 'PAYMENT_CREATED',
+        payment: {
+          id: 'pay_created_1',
+          value: 97.0,
+          status: 'PENDING',
+        },
+      });
+
+      expect(result).toEqual({ success: true, unhandledEvent: 'PAYMENT_CREATED' });
+      expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.subscription.upsert).not.toHaveBeenCalled();
+    });
+
+    it('ignora cobrança externa com externalReference não-UUID sem vínculo no Hive ERP', async () => {
+      mockPrisma.billingEvent.findFirst
+        .mockResolvedValueOnce(null) // dto.id não visto antes
+        .mockResolvedValueOnce(null); // nenhum intent encontrado para externalReference
+
+      const result = await service.processWebhook({
+        id: 'evt_external_charge',
+        event: 'PAYMENT_RECEIVED',
+        payment: {
+          id: 'pay_external_1',
+          value: 150.0,
+          status: 'RECEIVED',
+          externalReference: 'OUTRO-SISTEMA-123',
+        },
+      });
+
+      expect(result).toEqual({
+        success: true,
+        ignored: true,
+        message: 'Cobrança externa não vinculada ao Hive ERP ignorada',
+      });
+      expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+    });
   });
 
   describe('Checkout com AsaasService configurado', () => {

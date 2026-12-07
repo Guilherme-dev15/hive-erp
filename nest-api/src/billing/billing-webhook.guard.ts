@@ -22,7 +22,7 @@ export class BillingWebhookGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();
-    const secret = process.env.BILLING_WEBHOOK_SECRET || process.env.ASAAS_WEBHOOK_TOKEN;
+    const secret = (process.env.BILLING_WEBHOOK_SECRET || process.env.ASAAS_WEBHOOK_TOKEN || '').trim();
 
     // Proteção Fail-Closed: Em produção, se o segredo não estiver configurado, bloqueia imediatamente
     if (process.env.NODE_ENV === 'production' && !secret) {
@@ -40,7 +40,10 @@ export class BillingWebhookGuard implements CanActivate {
       (request.headers['x-hub-signature-256'] as string) ||
       (request.headers['x-signature'] as string);
 
-    const asaasTokenHeader = request.headers['asaas-access-token'] as string;
+    const rawAsaasTokenHeader = request.headers['asaas-access-token'];
+    const asaasTokenHeader = (
+      Array.isArray(rawAsaasTokenHeader) ? rawAsaasTokenHeader[0] : rawAsaasTokenHeader || ''
+    ).trim();
 
     // 1. Verificação via Token Fixo Seguro (Ex: Asaas Access Token)
     if (asaasTokenHeader) {
