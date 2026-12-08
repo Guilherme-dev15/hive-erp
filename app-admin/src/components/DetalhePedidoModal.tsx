@@ -23,6 +23,11 @@ interface DetalhePedidoModalProps {
   onClose: () => void;
   pedido: Order | null;
   onUpdate?: () => Promise<void>;
+  storeConfig?: {
+    storeName?: string;
+    cnpjEmitente?: string;
+    whatsappNumber?: string;
+  } | null;
 }
 
 export function DetalhePedidoModal({
@@ -30,6 +35,7 @@ export function DetalhePedidoModal({
   onClose,
   pedido,
   onUpdate,
+  storeConfig,
 }: DetalhePedidoModalProps) {
   const [currentPedido, setCurrentPedido] = useState<Order | null>(pedido);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -45,6 +51,10 @@ export function DetalhePedidoModal({
 
   const activePedido = currentPedido || pedido;
   if (!activePedido) return null;
+
+  const senderName = storeConfig?.storeName?.trim() || 'Loja Emissora';
+  const senderDoc = storeConfig?.cnpjEmitente?.trim();
+  const senderPhone = storeConfig?.whatsappNumber?.trim();
 
   const isNfeEmitted =
     activePedido.nfeStatus === 'EMITIDA' ||
@@ -144,8 +154,9 @@ export function DetalhePedidoModal({
                   <div className="grid grid-cols-2 gap-4 text-xs border p-3 rounded mb-3">
                     <div>
                       <p className="font-bold text-[10px] uppercase text-gray-500 mb-1">1. Remetente</p>
-                      <p className="font-bold">Loja Oficial Hive ERP</p>
-                      <p className="text-gray-600">Comprovante de Venda Interno</p>
+                      <p className="font-bold">{senderName}</p>
+                      {senderDoc && <p className="text-gray-600">CNPJ/CPF: {senderDoc}</p>}
+                      {senderPhone && <p className="text-gray-600">WhatsApp: {senderPhone}</p>}
                     </div>
                     <div>
                       <p className="font-bold text-[10px] uppercase text-gray-500 mb-1">2. Destinatário</p>
@@ -163,7 +174,10 @@ export function DetalhePedidoModal({
                     <h1 className="text-xl font-black uppercase tracking-tight">
                       {activePedido.status === 'Orçamento' ? 'PROPOSTA COMERCIAL / ORÇAMENTO' : 'COMPROVANTE DE VENDA & RECIBO'}
                     </h1>
-                    <p className="text-xs text-gray-600 font-medium">Hive ERP - Sistema de Gestão Empresarial</p>
+                    <p className="text-xs text-gray-600 font-medium">
+                      {senderName}
+                      {senderDoc ? ` • CNPJ/CPF: ${senderDoc}` : ''}
+                    </p>
                     {isNfeEmitted && (
                       <p className="text-xs text-indigo-700 font-bold mt-1">
                         Comprovante Registrado Nº {activePedido.nfeNumber || 1} • {activePedido.nfeProtocol || 'AUT'}
@@ -353,7 +367,10 @@ export function DetalhePedidoModal({
                             <div className="grid grid-cols-2 gap-2 text-[11px]">
                               <div className="border p-2 rounded">
                                 <span className="text-gray-400 text-[9px] block font-bold uppercase">Remetente</span>
-                                <span className="font-bold text-gray-800">Hive ERP / Loja</span>
+                                <span className="font-bold text-gray-800 block">{senderName}</span>
+                                {senderDoc && (
+                                  <span className="text-gray-500 block text-[10px]">CNPJ/CPF: {senderDoc}</span>
+                                )}
                               </div>
                               <div className="border p-2 rounded">
                                 <span className="text-gray-400 text-[9px] block font-bold uppercase">Destinatário</span>

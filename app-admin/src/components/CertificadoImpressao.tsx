@@ -27,7 +27,7 @@ export const CertificadoImpressao = forwardRef<
 >(({ pedido, config }, ref) => {
   // Cores e Configurações (com fallbacks)
   const primaryColor = config?.primaryColor || '#D4AF37';
-  const storeName = config?.storeName || 'HivePratas';
+  const storeName = config?.storeName || 'Sua Loja';
   const warrantyText =
     config?.warrantyText ||
     'Garantia de 90 dias contra defeitos de fabricação.';
@@ -61,12 +61,12 @@ export const CertificadoImpressao = forwardRef<
           {/* Conteúdo Principal */}
           <div className="text-center space-y-6 mb-8">
             <p className="text-lg">
-              Certificamos que as joias adquiridas por
+              Certificamos que os produtos adquiridos por
               <strong className="block text-xl mt-2 mb-2 font-serif">
                 {pedido.customerName || 'Cliente Especial'}
               </strong>
-              são confeccionadas em <strong>Prata 925</strong> legítima e
-              possuem garantia vitalícia quanto à autenticidade do metal.
+              possuem garantia emitida pela loja conforme os termos descritos
+              abaixo.
             </p>
 
             {/* Detalhes do Pedido */}
@@ -94,7 +94,13 @@ export const CertificadoImpressao = forwardRef<
                     className="flex justify-between border-b border-gray-200 last:border-0 pb-1 last:pb-0"
                   >
                     <span>
-                      {item.quantidade}x {item.name}
+                      {Number(
+                        (item as { quantity?: number; quantidade?: number })
+                          .quantity ??
+                          item.quantidade ??
+                          1
+                      )}
+                      x {item.name}
                     </span>
                     {item.code && (
                       <span className="text-gray-400 font-mono text-xs">

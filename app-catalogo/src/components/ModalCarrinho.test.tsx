@@ -403,4 +403,100 @@ describe('ModalCarrinho', () => {
       );
     });
   });
+
+  it('mantém variantes diferentes do mesmo produto separadas no carrinho, respeita chave composta e envia opções no WhatsApp e na API', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const var16 = {
+      id: 'var-16',
+      sku_sufixo: '-16',
+      valor_ajuste: 100,
+      medida: 'Aro 16',
+      estoque: 3,
+      sob_consulta: false,
+    };
+    const var18 = {
+      id: 'var-18',
+      sku_sufixo: '-18',
+      valor_ajuste: 110,
+      medida: 'Aro 18',
+      estoque: 4,
+      sob_consulta: false,
+    };
+    const baseProd = {
+      id: 'prod-anel',
+      name: 'Anel Solitário',
+      salePrice: 100,
+      quantity: 7,
+      code: 'AN-01',
+      variantes: [var16, var18],
+    };
+
+    const initialMap: Record<string, ItemCarrinho> = {
+      'prod-anel::var-16': {
+        produto: { ...baseProd, salePrice: 100, selectedVariant: var16 },
+        quantidade: 1,
+      },
+      'prod-anel::var-18': {
+        produto: { ...baseProd, salePrice: 110, selectedVariant: var18 },
+        quantidade: 1,
+      },
+    };
+
+    let currentState = { ...initialMap };
+    const setCarrinhoMock = vi.fn((updater: any) => {
+      currentState = typeof updater === 'function' ? updater(currentState) : updater;
+    });
+    const onCloseMock = vi.fn();
+
+    render(
+      <ModalCarrinho
+        isOpen={true}
+        onClose={onCloseMock}
+        itens={Object.values(initialMap)}
+        setCarrinho={setCarrinhoMock}
+        whatsappNumber={mockConfig.whatsappNumber}
+        config={mockConfig}
+      />
+    );
+
+    expect(screen.getByText('Opção: Aro 16')).toBeInTheDocument();
+    expect(screen.getByText('Opção: Aro 18')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByLabelText('Aumentar quantidade de Anel Solitário (Aro 16)')
+    );
+    expect(currentState['prod-anel::var-16'].quantidade).toBe(2);
+    expect(currentState['prod-anel::var-18'].quantidade).toBe(1);
+
+    fireEvent.change(screen.getByLabelText(/Nome Completo/i), {
+      target: { value: 'Carla Dias' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp \(com DDD\)/i), {
+      target: { value: '11977776666' },
+    });
+
+    fireEvent.click(screen.getByText('Finalizar no WhatsApp'));
+
+    await waitFor(() => {
+      expect(createPublicOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          items: [
+            expect.objectContaining({ productId: 'prod-anel', variantId: 'var-16' }),
+            expect.objectContaining({ productId: 'prod-anel', variantId: 'var-18' }),
+          ],
+        })
+      );
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.stringContaining('https://wa.me/5511999998888?text='),
+        '_blank'
+      );
+    });
+
+    const whatsappUrl = openSpy.mock.calls[0][0] as string;
+    const decodedMsg = decodeURIComponent(whatsappUrl.split('text=')[1] || '');
+    expect(decodedMsg).toContain('Anel Solitário [Aro 16]');
+    expect(decodedMsg).toContain('Anel Solitário [Aro 18]');
+
+    openSpy.mockRestore();
+  });
 });

@@ -19,8 +19,11 @@ interface LandingPageProps {
 }
 
 export function LandingPage({ onStartTrial, onNavigate }: LandingPageProps) {
+  const supportWhatsapp =
+    (import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined)?.replace(/\D/g, '') ||
+    '5511978399326';
   const whatsappUrl =
-    'https://wa.me/5511978399326?text=' +
+    `https://wa.me/${supportWhatsapp}?text=` +
     encodeURIComponent('Olá! Gostaria de conhecer o Hive ERP e agendar uma demonstração.');
 
   return (
@@ -84,7 +87,7 @@ export function LandingPage({ onStartTrial, onNavigate }: LandingPageProps) {
               Venda, controle o estoque e organize seu financeiro em um só lugar.
             </h1>
             <p className="text-base sm:text-lg text-gray-300 max-w-xl leading-relaxed">
-              O Hive ERP junta catálogo online no WhatsApp, controle de estoque com grade e financeiro em um painel só, na nuvem, para a sua equipe parar de brigar com planilhas.
+              O Hive ERP junta catálogo online no WhatsApp, controle de estoque com grade e financeiro em um painel só, na nuvem, para você parar de brigar com planilhas.
             </p>
 
             <div className="flex flex-wrap gap-3 pt-2">
@@ -440,7 +443,7 @@ export function LandingPage({ onStartTrial, onNavigate }: LandingPageProps) {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 size={16} className="text-[#1f8a5b] flex-shrink-0" />
-                  <span>Treinamento prático da equipe</span>
+                  <span>Orientação prática de uso no painel</span>
                 </li>
               </ul>
             </div>
@@ -478,19 +481,19 @@ export function LandingPage({ onStartTrial, onNavigate }: LandingPageProps) {
             <details className="bg-[#f4f6f8] border border-gray-200 rounded-xl p-4 cursor-pointer">
               <summary className="font-bold text-gray-900">Posso importar meus dados de planilhas?</summary>
               <p className="mt-2 text-gray-600 leading-relaxed">
-                Sim. Você pode importar seus produtos, fornecedores e clientes por planilha Excel/CSV, ou contratar nosso Setup VIP onde nossa equipe realiza todo o trabalho por você.
+                Sim. Você pode importar seus produtos por planilha Excel/CSV ou XML direto no painel, ou contratar nossa Implantação VIP para nossa equipe subir seu catálogo inicial.
               </p>
             </details>
             <details className="bg-[#f4f6f8] border border-gray-200 rounded-xl p-4 cursor-pointer">
               <summary className="font-bold text-gray-900">Meus dados estão seguros?</summary>
               <p className="mt-2 text-gray-600 leading-relaxed">
-                Sim, 100% seguros. Toda a comunicação trafega com criptografia SSL/TLS de ponta a ponta, backups diários automáticos na nuvem e controle rigoroso de permissões de usuário em conformidade com a LGPD.
+                Sim, 100% seguros. Toda a comunicação trafega com criptografia SSL/TLS de ponta a ponta, infraestrutura em nuvem com isolamento multitenant por loja e práticas alinhadas à LGPD.
               </p>
             </details>
             <details className="bg-[#f4f6f8] border border-gray-200 rounded-xl p-4 cursor-pointer">
               <summary className="font-bold text-gray-900">Existe fidelidade ou multa de cancelamento?</summary>
               <p className="mt-2 text-gray-600 leading-relaxed">
-                Não. Não exigimos nenhum contrato de fidelidade. Você pode cancelar sua assinatura a qualquer momento e exportar todos os seus dados sem nenhuma taxa ou multa.
+                Não. Não exigimos nenhum contrato de fidelidade. Você pode solicitar o cancelamento da sua assinatura a qualquer momento sem taxa ou multa, além de exportar relatórios direto do painel ou solicitar a portabilidade dos seus dados pelo suporte.
               </p>
             </details>
           </div>
@@ -500,7 +503,7 @@ export function LandingPage({ onStartTrial, onNavigate }: LandingPageProps) {
       {/* Footer */}
       <footer className="bg-[#2b2b2e] text-[#b5b7bf] py-10 border-t border-[#3a3a40] text-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
-          <div>© 2026 Hive ERP. Todos os direitos reservados. CNPJ sob consulta.</div>
+          <div>© 2026 Hive ERP. Todos os direitos reservados.</div>
           <div className="flex gap-4">
             <button
               type="button"

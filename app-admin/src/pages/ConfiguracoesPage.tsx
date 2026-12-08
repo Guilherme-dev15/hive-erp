@@ -27,7 +27,7 @@ import { getConfig, saveConfig } from '../services/apiService';
 import { ConfigFormData } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { getContrastColor } from '../utils/themeUtils';
-import { getCatalogDisplayUrl } from '../utils/catalogUrl';
+import { getCatalogDisplayUrl, getCatalogUrl } from '../utils/catalogUrl';
 import type { Pagina } from '../components/Sidebar';
 
 // --- VARIANTES DE ANIMAÇÃO ---
@@ -88,7 +88,7 @@ export function ConfiguracoesPage({ onNavigate }: ConfiguracoesPageProps = {}) {
   const [formData, setFormData] = useState<ConfigFormData>({
     whatsappNumber: '',
     monthlyGoal: 0,
-    storeName: 'Hive ERP',
+    storeName: 'Minha Loja',
     slug: '',
     primaryColor: '#D4AF37',
     secondaryColor: '#343434',
@@ -273,7 +273,7 @@ export function ConfiguracoesPage({ onNavigate }: ConfiguracoesPageProps = {}) {
         </div>
         {formData.slug && (
           <a
-            href={`https://hiveerp-catalogo.vercel.app/${formData.slug}`}
+            href={getCatalogUrl(formData.slug) || '#'}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-2 text-indigo-600 bg-indigo-50 px-4 py-2 rounded-lg font-bold hover:bg-indigo-100 transition-colors"
@@ -311,7 +311,7 @@ export function ConfiguracoesPage({ onNavigate }: ConfiguracoesPageProps = {}) {
                     value={formData.storeName}
                     onChange={handleChange}
                     className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white outline-none transition-all font-medium"
-                    placeholder="Ex: Hive Pratas"
+                    placeholder="Ex: Aurora Joias"
                   />
                 </div>
               </InputGroup>

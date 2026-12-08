@@ -10,6 +10,7 @@ describe('PublicCatalogService', () => {
   let prisma: {
     config: { findFirst: jest.Mock };
     product: { findMany: jest.Mock; findFirst: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
+    productVariant: { updateMany: jest.Mock; update: jest.Mock };
     category: { findMany: jest.Mock };
     order: { create: jest.Mock; update: jest.Mock };
     inventoryLog: { create: jest.Mock };
@@ -27,6 +28,10 @@ describe('PublicCatalogService', () => {
         findFirst: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
+      },
+      productVariant: {
+        updateMany: jest.fn(),
+        update: jest.fn(),
       },
       category: { findMany: jest.fn() },
       order: { create: jest.fn(), update: jest.fn() },
@@ -397,6 +402,162 @@ describe('PublicCatalogService', () => {
         where: { id: 'prod-1' },
         data: { quantity: { increment: 1 } },
       });
+    });
+
+    it('appends selected variant measurement to OrderItem.name', async () => {
+      prisma.config.findFirst.mockResolvedValue({
+        userId: 'tenant-1',
+        storeName: 'Aurora Joias',
+        publicSlug: 'aurora',
+        checkoutMode: 'WHATSAPP',
+        hasGatewayAddon: false,
+      });
+      prisma.product.findFirst.mockResolvedValue({
+        id: 'prod-anel',
+        name: 'Anel Prata',
+        code: 'AN-18',
+        salePrice: 120,
+        imageUrl: null,
+        quantity: 10,
+        status: ProductStatus.ATIVO,
+        variants: [
+          {
+            id: 'var-18',
+            skuSuffix: '-18',
+            measurement: 'Aro 18',
+            adjustmentValue: 135,
+            stock: 0,
+            onDemand: false,
+          },
+        ],
+      });
+      prisma.product.updateMany.mockResolvedValue({ count: 1 });
+      prisma.order.create.mockImplementation(async ({ data }) => ({
+        id: 'ord-var-1',
+        status: OrderStatus.AGUARDANDO_PAGAMENTO,
+        total: data.total,
+        createdAt: new Date(),
+      }));
+
+      const res = await service.createOrder({
+        slug: 'aurora',
+        customerName: 'Maria',
+        customerPhone: '11988887777',
+        items: [{ productId: 'prod-anel', variantId: 'var-18', quantity: 1 }],
+      });
+
+      expect(res.total).toBe(135);
+      expect(prisma.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            items: {
+              create: [
+                expect.objectContaining({
+                  productId: 'prod-anel',
+                  name: 'Anel Prata (Aro 18)',
+                  salePrice: 135,
+                  quantity: 1,
+                }),
+              ],
+            },
+          }),
+        }),
+      );
+    });
+
+    it('rejects order when selected variant is onDemand (sob consulta)', async () => {
+      prisma.config.findFirst.mockResolvedValue({
+        userId: 'tenant-1',
+        publicSlug: 'aurora',
+      });
+      prisma.product.findFirst.mockResolvedValue({
+        id: 'prod-anel',
+        name: 'Anel Sob Encomenda',
+        salePrice: 200,
+        quantity: 5,
+        status: ProductStatus.ATIVO,
+        variants: [
+          {
+            id: 'var-ondemand',
+            measurement: 'Aro 24',
+            adjustmentValue: 200,
+            stock: 0,
+            onDemand: true,
+          },
+        ],
+      });
+
+      await expect(
+        service.createOrder({
+          slug: 'aurora',
+          customerName: 'Maria',
+          customerPhone: '11988887777',
+          items: [{ productId: 'prod-anel', variantId: 'var-ondemand', quantity: 1 }],
+        }),
+      ).rejects.toThrow(/sob consulta/i);
+      expect(prisma.order.create).not.toHaveBeenCalled();
+    });
+
+    it('atomically decrements variant stock when tracked and rejects if variant stock is insufficient', async () => {
+      prisma.config.findFirst.mockResolvedValue({
+        userId: 'tenant-1',
+        publicSlug: 'aurora',
+        checkoutMode: 'WHATSAPP',
+      });
+      prisma.product.findFirst.mockResolvedValue({
+        id: 'prod-anel',
+        name: 'Anel Cravejado',
+        code: 'AN-20',
+        salePrice: 150,
+        imageUrl: null,
+        quantity: 10,
+        status: ProductStatus.ATIVO,
+        variants: [
+          {
+            id: 'var-16',
+            skuSuffix: '-16',
+            measurement: 'Aro 16',
+            adjustmentValue: 150,
+            stock: 3,
+            onDemand: false,
+          },
+        ],
+      });
+      prisma.productVariant.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.product.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.order.create.mockImplementation(async ({ data }) => ({
+        id: 'ord-var-stock',
+        status: OrderStatus.AGUARDANDO_PAGAMENTO,
+        total: data.total,
+        createdAt: new Date(),
+      }));
+
+      await service.createOrder({
+        slug: 'aurora',
+        customerName: 'Maria',
+        customerPhone: '11988887777',
+        items: [{ productId: 'prod-anel', variantId: 'var-16', quantity: 2 }],
+      });
+
+      expect(prisma.productVariant.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'var-16',
+          productId: 'prod-anel',
+          stock: { gte: 2 },
+        },
+        data: { stock: { decrement: 2 } },
+      });
+
+      // Estoque insuficiente na variante deve rejeitar antes de baixar o produto pai ou criar pedido
+      prisma.productVariant.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.createOrder({
+          slug: 'aurora',
+          customerName: 'Maria',
+          customerPhone: '11988887777',
+          items: [{ productId: 'prod-anel', variantId: 'var-16', quantity: 4 }],
+        }),
+      ).rejects.toThrow(/Estoque insuficiente para Anel Cravejado \(Aro 16\)/i);
     });
   });
 });

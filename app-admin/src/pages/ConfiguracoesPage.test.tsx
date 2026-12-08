@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfiguracoesPage } from './ConfiguracoesPage';
+import { getCatalogUrl } from '../utils/catalogUrl';
 
 const mockGetConfig = vi.fn();
 const mockSaveConfig = vi.fn();
@@ -58,6 +59,9 @@ describe('ConfiguracoesPage', () => {
     // Inputs de cor principal e secundária
     const colorPickers = screen.getAllByDisplayValue('#10B981');
     expect(colorPickers.length).toBeGreaterThan(0);
+
+    const storeLink = screen.getByRole('link', { name: /Ver Minha Loja/i });
+    expect(storeLink).toHaveAttribute('href', getCatalogUrl('loja-teste'));
   });
 
   it('permite alterar as cores e submeter com sucesso', async () => {

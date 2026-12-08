@@ -74,5 +74,33 @@ describe('whatsapp utils', () => {
       expect(message).not.toContain('Observações:');
       expect(message).toContain('Total do Pedido:');
     });
+
+    it('inclui a opção/variante escolhida quando variantLabel é informado', () => {
+      const message = buildOrderWhatsAppMessage({
+        storeName: 'Aurora Joias',
+        customerName: 'Ana Clara',
+        customerPhone: '11977776666',
+        items: [
+          {
+            name: 'Anel Solitário',
+            variantLabel: 'Aro 16',
+            code: 'ANEL-01',
+            quantity: 1,
+            salePrice: 120,
+          },
+          {
+            name: 'Anel Solitário',
+            variantLabel: 'Aro 18',
+            code: 'ANEL-01',
+            quantity: 2,
+            salePrice: 130,
+          },
+        ],
+        total: 380,
+      });
+
+      expect(message).toContain('1x Anel Solitário [Aro 16] (Ref: ANEL-01)');
+      expect(message).toContain('2x Anel Solitário [Aro 18] (Ref: ANEL-01)');
+    });
   });
 });

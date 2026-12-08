@@ -20,6 +20,11 @@ import { toast } from 'react-hot-toast';
 import { ItemCarrinho, ConfigPublica } from '../types';
 import { formatCurrency } from '../utils/format';
 import { buildOrderWhatsAppMessage, formatWhatsAppUrl } from '../utils/whatsapp';
+import {
+  getCartItemKey,
+  getEffectiveItemStock,
+  getVariantLabel,
+} from '../utils/cart';
 import { createPublicOrder } from '../services/api';
 
 interface ModalCarrinhoProps {
@@ -69,7 +74,7 @@ export function ModalCarrinho({
       if (!item) return prev;
 
       const novaQtd = item.quantidade + delta;
-      const estoqueDisponivel = item.produto.quantity ?? 999;
+      const estoqueDisponivel = getEffectiveItemStock(item.produto, 999);
 
       if (delta > 0 && novaQtd > estoqueDisponivel) {
         toast.error('Estoque máximo atingido para este item.', { id: `est-${id}` });
@@ -158,6 +163,7 @@ export function ModalCarrinho({
       quantity: item.quantidade,
       salePrice: item.produto.salePrice,
       code: item.produto.code,
+      variantLabel: getVariantLabel(item.produto),
     }));
 
     const message = buildOrderWhatsAppMessage({
@@ -301,9 +307,13 @@ export function ModalCarrinho({
                     <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">
                       Itens Selecionados ({itens.reduce((acc, i) => acc + i.quantidade, 0)})
                     </p>
-                    {itens.map((item) => (
+                    {itens.map((item) => {
+                      const cartKey = getCartItemKey(item.produto);
+                      const variantLabel = getVariantLabel(item.produto);
+                      const ariaSuffix = variantLabel ? ` (${variantLabel})` : '';
+                      return (
                       <div
-                        key={item.produto.id}
+                        key={cartKey}
                         className="flex gap-3 bg-white p-3 rounded-2xl border border-gray-100 shadow-sm relative group"
                       >
                         <div className="w-16 h-16 sm:w-20 sm:h-20 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100 shrink-0">
@@ -322,6 +332,11 @@ export function ModalCarrinho({
                           <p className="text-sm font-bold text-gray-800 truncate">
                             {item.produto.name}
                           </p>
+                          {variantLabel && (
+                            <p className="text-[11px] font-semibold text-gray-500">
+                              Opção: {variantLabel}
+                            </p>
+                          )}
                           {item.produto.code && (
                             <p className="text-[10px] text-gray-400">Ref: {item.produto.code}</p>
                           )}
@@ -331,8 +346,8 @@ export function ModalCarrinho({
 
                           <div className="flex items-center bg-gray-50 rounded-lg h-7 px-1 w-max border border-gray-200">
                             <button
-                              onClick={() => updateQtd(item.produto.id, -1)}
-                              aria-label={`Diminuir quantidade de ${item.produto.name}`}
+                              onClick={() => updateQtd(cartKey, -1)}
+                              aria-label={`Diminuir quantidade de ${item.produto.name}${ariaSuffix}`}
                               className="w-6 h-full flex justify-center items-center text-gray-600 hover:text-black"
                             >
                               <Minus size={12} />
@@ -341,8 +356,8 @@ export function ModalCarrinho({
                               {item.quantidade}
                             </span>
                             <button
-                              onClick={() => updateQtd(item.produto.id, 1)}
-                              aria-label={`Aumentar quantidade de ${item.produto.name}`}
+                              onClick={() => updateQtd(cartKey, 1)}
+                              aria-label={`Aumentar quantidade de ${item.produto.name}${ariaSuffix}`}
                               className="w-6 h-full flex justify-center items-center text-gray-600 hover:text-black"
                             >
                               <Plus size={12} />
@@ -351,14 +366,15 @@ export function ModalCarrinho({
                         </div>
 
                         <button
-                          onClick={() => removeItem(item.produto.id)}
-                          aria-label={`Remover ${item.produto.name}`}
+                          onClick={() => removeItem(cartKey)}
+                          aria-label={`Remover ${item.produto.name}${ariaSuffix}`}
                           className="absolute top-2 right-2 text-gray-300 hover:text-red-500 p-1 transition-colors"
                         >
                           <Trash2 size={16} />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {/* FORMULÁRIO DE CONTATO DO CLIENTE */}

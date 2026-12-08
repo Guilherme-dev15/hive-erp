@@ -314,7 +314,9 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
               ? `Teste grátis até ${formatDateBR(subscription?.trialEndsAt)}.`
               : effectiveStatus === 'ACTIVE' && subscription?.currentPeriodEnd
                 ? `Ciclo ativo até ${formatDateBR(subscription.currentPeriodEnd)}.`
-                : 'Ative ou renove seu acesso via Pix assistido para liberar imediatamente o painel.'}
+                : isAsaasConfigured
+                  ? 'Ative ou renove seu acesso via Pix, Cartão ou Boleto para liberar imediatamente o painel.'
+                  : 'Ative ou renove seu acesso via Pix assistido para liberar imediatamente o painel.'}
           </p>
         </div>
 
@@ -354,7 +356,11 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
                 <div className="text-3xl sm:text-4xl font-extrabold text-carvao">
                   {formatBRL(monthlyPriceCents)}
                 </div>
-                <div className="text-xs text-gray-500 font-medium">mensal no Pix • Cancele quando quiser</div>
+                <div className="text-xs text-gray-500 font-medium">
+                  {isAsaasConfigured
+                    ? 'mensal via Pix, Cartão ou Boleto • Sem fidelidade'
+                    : 'mensal no Pix • Cancele quando quiser'}
+                </div>
               </div>
             </div>
 

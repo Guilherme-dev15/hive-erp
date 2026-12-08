@@ -1,64 +1,72 @@
-# Hive ERP - Catálogo Online & Sistema de Gestão
+# Hive ERP — Plataforma SaaS de Gestão & Vitrine Virtual
 
-O Hive ERP é uma solução completa para gestão de e-commerce, composta por um backend em Node.js (Express), um painel administrativo (`app-admin`) e um catálogo de produtos para o cliente final (`app-catalogo`), ambos construídos com React e TypeScript.
+O **Hive ERP** é uma plataforma SaaS multitenant voltada a lojas e marcas de varejo (com especialização em joias, semijoias, pratas e acessórios), integrando painel administrativo (PDV, estoque com variações/medidas, financeiro, clientes/CRM, campanhas e estúdio de fotos NeonStudio™) e vitrine pública por subdomínio com pedidos via WhatsApp ou gateway integrado.
 
 ## 🚀 Arquitetura (Monorepo)
 
-- `api/`: Backend em Node.js e Express, conectado ao Firebase (Firestore, Auth, Storage).
-- `app-admin/`: Painel administrativo em React + TypeScript + Vite.
-- `app-catalogo/`: Vitrine de produtos (catálogo online) em React + TypeScript + Vite.
+- `nest-api/`: API REST em **NestJS 11** + **Prisma ORM 5.22** + **PostgreSQL**, com autenticação Firebase JWT, isolamento multitenant estrito por `userId`, billing SaaS via **Asaas**, checkout opcional do lojista via **Mercado Pago** e console operacional stealth (`/api/v2/_internal/ops/*`).
+- `app-admin/`: Painel administrativo e landing/legal SPA em **React 18 + TypeScript + Vite + Tailwind CSS**.
+- `app-catalogo/`: Vitrine virtual pública multitenant por subdomínio (`*.hiveerp.com.br`) em **React 18 + TypeScript + Vite + Tailwind CSS**.
+- `api/`: Adaptadores serverless da Vercel que encapsulam o `nest-api`.
 
 ## ⚙️ Setup do Ambiente Local
 
 ### Pré-requisitos
-- Node.js (versão 20.x ou superior)
-- npm (v7+ que suporta workspaces)
+- Node.js `20.x` ou superior e `npm`
+- Banco PostgreSQL e projeto Firebase Authentication configurados
 
 ### 1. Instalação
-Como este é um monorepo, basta executar o comando de instalação na raiz do projeto.
-
 ```bash
 npm install
 ```
 
-### 2. Variáveis de Ambiente (.env)
-Você precisará criar arquivos `.env` para cada workspace (`api`, `app-admin`, `app-catalogo`) com as credenciais apropriadas do Firebase. Consulte os arquivos `.env.example` em cada pasta para a lista de variáveis necessárias.
+### 2. Variáveis de Ambiente
+Configure os arquivos `.env` correspondentes em `nest-api/`, `app-admin/` e `app-catalogo/` (consulte os exemplos e a documentação em `docs/`).
 
-## 🏃‍♀️ Rodando a Aplicação
+### 3. Prisma & Banco de Dados
+```bash
+cd nest-api
+npx prisma migrate deploy
+npx prisma generate
+```
 
-Você precisará de 2 ou 3 terminais abertos.
+## 🏃‍♀️ Rodando Localmente
 
-1.  **Terminal 1 (Backend - Obrigatório):**
-    ```bash
-    # Na raiz do projeto
-    npm run start --workspace=api
-    ```
+1. **Backend (`nest-api`):**
+   ```bash
+   npm run start:dev --workspace=nest-api
+   ```
+2. **Painel Admin (`app-admin`):**
+   ```bash
+   npm run dev:admin
+   ```
+3. **Vitrine Pública (`app-catalogo`):**
+   ```bash
+   npm run dev:catalogo
+   ```
 
-2.  **Terminal 2 (Admin - Opcional):**
-    ```bash
-    # Na raiz do projeto
-    npm run dev:admin
-    ```
+## 🧪 Testes, Build & Empacotamento Vercel
 
-3.  **Terminal 3 (Catálogo - Opcional):**
-    ```bash
-    # Na raiz do projeto
-    npm run dev:catalogo
-    ```
+- **Testes Frontend (Vitest — root, `app-admin` e `app-catalogo`):**
+  ```bash
+  npm test -- --run
+  ```
+- **Testes Backend (Jest — `nest-api` unitário e E2E):**
+  ```bash
+  npm test --workspace=nest-api
+  ```
+- **Builds de Produção:**
+  ```bash
+  npm run build:nest
+  npm run build --workspace=app-admin
+  npm run build --workspace=app-catalogo
+  ```
+- **Verificação do pacote Vercel (após `npm run build:vercel`):**
+  ```bash
+  node scripts/verify-vercel-package.mjs
+  ```
 
 ## ✅ Qualidade de Código
 
-O projeto está configurado com ESLint e Prettier para garantir a consistência e a qualidade do código.
-
-- **Verificar erros de lint:**
-  ```bash
-  npm run lint:check
-  ```
-- **Formatar todo o código:**
-  ```bash
-  npm run format
-  ```
-
-## 🧪 Testes
-
-A configuração de testes automatizados com Jest está pendente e será implementada em uma fase futura.
+- **Lint:** `npm run lint`
+- **Formatação:** `npm run format`

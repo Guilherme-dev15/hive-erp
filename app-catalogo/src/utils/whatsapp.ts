@@ -5,6 +5,7 @@ export interface OrderItemWhatsApp {
   quantity: number;
   salePrice: number;
   code?: string | null;
+  variantLabel?: string | null;
 }
 
 export interface BuildOrderMessageParams {
@@ -39,9 +40,12 @@ export function buildOrderWhatsAppMessage(params: BuildOrderMessageParams): stri
 
   const itemsList = items
     .map((item) => {
+      const variantRef = item.variantLabel?.trim()
+        ? ` [${item.variantLabel.trim()}]`
+        : '';
       const codeRef = item.code ? ` (Ref: ${item.code})` : '';
       const itemSubtotal = formatCurrency(item.salePrice * item.quantity);
-      return `• ${item.quantity}x ${item.name}${codeRef} — ${itemSubtotal}`;
+      return `• ${item.quantity}x ${item.name}${variantRef}${codeRef} — ${itemSubtotal}`;
     })
     .join('\n');
 

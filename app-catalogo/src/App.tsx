@@ -12,6 +12,7 @@ import { Toaster, toast } from 'react-hot-toast';
 import { ProdutoCatalogo, ConfigPublica, ItemCarrinho } from './types';
 import { fetchCatalogData } from './services/api';
 import { extractSlugFromLocation } from './utils/storeIdentity';
+import { getCartItemKey, getEffectiveItemStock } from './utils/cart';
 import { BannerCarousel } from './components/BannerCarousel';
 import { CardProduto } from './components/CardProduto';
 import { ModalCarrinho } from './components/ModalCarrinho';
@@ -108,18 +109,19 @@ const useCart = () => {
   const [isAberto, setIsAberto] = useState(false);
 
   const adicionar = useCallback((produto: ProdutoCatalogo) => {
-    const stock = produto.quantity ?? 0;
+    const cartKey = getCartItemKey(produto);
+    const stock = getEffectiveItemStock(produto, 0);
 
     if (stock <= 0) {
-      toast.error('Esgotado!', { id: `esg-${produto.id}` });
+      toast.error('Esgotado!', { id: `esg-${cartKey}` });
       return;
     }
 
     setCarrinho((prev) => {
-      const qtdAtual = prev[produto.id]?.quantidade || 0;
+      const qtdAtual = prev[cartKey]?.quantidade || 0;
 
       if (qtdAtual + 1 > stock) {
-        toast.error('Estoque limite atingido.', { id: `lim-${produto.id}` });
+        toast.error('Estoque limite atingido.', { id: `lim-${cartKey}` });
         return prev;
       }
 
@@ -130,12 +132,12 @@ const useCart = () => {
           ? produto.promotionalPrice
           : produto.salePrice;
 
-      toast.success('Adicionado ao carrinho!', { id: `add-${produto.id}` });
+      toast.success('Adicionado ao carrinho!', { id: `add-${cartKey}` });
       setIsAberto(true);
 
       return {
         ...prev,
-        [produto.id]: {
+        [cartKey]: {
           produto: { ...produto, salePrice: finalPrice },
           quantidade: qtdAtual + 1,
         },

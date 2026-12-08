@@ -17,6 +17,12 @@ import { ABCReport } from '../types';
 const formatCurrency = (val: number): string =>
   val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+const formatDecimalPtBr = (val: number | undefined | null): string =>
+  Number(val || 0).toFixed(2).replace('.', ',');
+
+const escapeCsvField = (val: string | undefined | null): string =>
+  `"${String(val ?? '').replace(/"/g, '""')}"`;
+
 export function RelatoriosPage() {
   const [report, setReport] = useState<ABCReport | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -47,6 +53,39 @@ export function RelatoriosPage() {
 
   const { curvaABC, resumoEstoque, summary } = report;
 
+  const handleExportCsv = () => {
+    if (!report || curvaABC.length === 0) {
+      toast.error('Não há produtos para exportar.');
+      return;
+    }
+
+    const header =
+      'Produto;Classificação;Quantidade;Preço Custo;Preço Venda;Valor Estoque;Lucro Projetado';
+    const rows = curvaABC.map((p) =>
+      [
+        escapeCsvField(p.name),
+        escapeCsvField(`Classe ${p.classificacao}`),
+        String(p.quantity ?? 0),
+        formatDecimalPtBr(p.costPrice),
+        formatDecimalPtBr(p.salePrice),
+        formatDecimalPtBr(p.valorEstoque),
+        formatDecimalPtBr(p.lucroProjetado),
+      ].join(';')
+    );
+
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `curva-abc-estoque-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success('Relatório exportado em CSV!');
+  };
+
   // Fallback seguro caso o payload do backend ainda não tenha o objeto summary completo
   const metrics = {
     totalItens: resumoEstoque?.totalItens ?? 0,
@@ -64,7 +103,11 @@ export function RelatoriosPage() {
         <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
           Relatórios & Estoque
         </h1>
-        <button className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition-colors shadow-sm font-medium">
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition-colors shadow-sm font-medium"
+        >
           <Download size={20} />
           Exportar
         </button>

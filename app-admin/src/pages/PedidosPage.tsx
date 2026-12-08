@@ -765,6 +765,7 @@ export function PedidosPage() {
         onClose={() => setModalOpen(false)}
         pedido={pedidoSelecionado}
         onUpdate={() => carregarDados(true)}
+        storeConfig={config}
       />
 
       <NovoPedidoModal

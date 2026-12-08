@@ -1,7 +1,8 @@
 ﻿import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { Mock } from 'vitest';
+import toast from 'react-hot-toast';
 import { RelatoriosPage } from './RelatoriosPage';
 import * as apiService from '../services/apiService';
 
@@ -94,5 +95,54 @@ describe('RelatoriosPage (Curva ABC)', () => {
     expect(screen.getByText('Classe A')).toBeInTheDocument();
     expect(screen.getByText('Anel')).toBeInTheDocument();
     expect(screen.getByText('Classe C')).toBeInTheDocument();
+  });
+
+  it('exporta o relatório da Curva ABC em CSV ao clicar no botão Exportar', async () => {
+    const mockReport = {
+      curvaABC: [
+        {
+          id: '1',
+          name: 'Aliança "Ouro"',
+          quantity: 4,
+          salePrice: 120.5,
+          costPrice: 60,
+          valorEstoque: 482,
+          custoEstoque: 240,
+          lucroProjetado: 242,
+          classificacao: 'A',
+        },
+      ],
+      resumoEstoque: { totalItens: 4, valorTotal: 482, produtosZerados: 0 },
+      summary: { totalRevenue: 482, totalCost: 240, projectedProfit: 242, averageTicket: 120.5 },
+    };
+
+    (apiService.getABCReport as unknown as MockedFunction).mockResolvedValue(mockReport);
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const createObjectURLMock = vi.fn(() => 'blob:mock-csv');
+    const revokeObjectURLMock = vi.fn();
+    URL.createObjectURL = createObjectURLMock;
+    URL.revokeObjectURL = revokeObjectURLMock;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      render(<RelatoriosPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Relatórios & Estoque')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Exportar/i }));
+
+      expect(createObjectURLMock).toHaveBeenCalledTimes(1);
+      const blobArg = createObjectURLMock.mock.calls[0][0] as Blob;
+      expect(blobArg).toBeInstanceOf(Blob);
+      expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-csv');
+      expect(toast.success).toHaveBeenCalledWith('Relatório exportado em CSV!');
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      clickSpy.mockRestore();
+    }
   });
 });

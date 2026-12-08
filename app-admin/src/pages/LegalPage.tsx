@@ -56,7 +56,7 @@ export function LegalPage({ document, onNavigate, onGoToApp }: LegalPageProps) {
                 {isTerms ? 'Termos de Uso — HiveERP' : 'Política de Privacidade (LGPD) — HiveERP'}
               </h1>
               <p className="text-xs text-gray-500 mt-0.5">
-                Última atualização: Novembro de 2026
+                Última atualização: Dezembro de 2026
               </p>
             </div>
           </div>
@@ -80,7 +80,8 @@ export function LegalPage({ document, onNavigate, onGoToApp }: LegalPageProps) {
                   Novas lojas criadas na plataforma recebem 14 (quatorze) dias corridos de avaliação
                   gratuita sem exigência de cartão de crédito. Após o término do período de teste ou
                   do ciclo mensal contratado, o acesso ao painel administrativo é suspenso até a
-                  confirmação do pagamento via Pix assistido, mantendo a vitrine pública online.
+                  confirmação do pagamento via Asaas (Pix, Cartão de Crédito ou Boleto) ou Pix
+                  assistido, mantendo a vitrine pública online.
                 </p>
               </section>
 
@@ -139,8 +140,9 @@ export function LegalPage({ document, onNavigate, onGoToApp }: LegalPageProps) {
                 <p>
                   Os dados de cada loja são isolados logicamente por tenant no banco PostgreSQL,
                   impedindo acesso cruzado entre lojistas. Utilizamos apenas provedores de
-                  infraestrutura essenciais à operação (hospedagem Vercel, banco PostgreSQL e
-                  autenticação Firebase), sem comercialização de dados com terceiros.
+                  infraestrutura essenciais à operação (hospedagem Vercel, banco PostgreSQL,
+                  autenticação Firebase e gateway de cobrança Asaas), sem comercialização de dados
+                  com terceiros.
                 </p>
               </section>
 
@@ -150,7 +152,8 @@ export function LegalPage({ document, onNavigate, onGoToApp }: LegalPageProps) {
                 </h2>
                 <p>
                   Nos termos do art. 18 da LGPD, o titular pode solicitar confirmação de
-                  tratamento, acesso, correção, portabilidade ou eliminação de seus dados através do
+                  tratamento, acesso, correção, portabilidade ou eliminação de seus dados, bem como
+                  falar diretamente com o Encarregado pelo Tratamento de Dados (DPO), através do
                   canal oficial de suporte indicado na página de Assinatura do painel.
                 </p>
               </section>

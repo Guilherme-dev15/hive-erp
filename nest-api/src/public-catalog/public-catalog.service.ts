@@ -9,6 +9,15 @@ import { MercadoPagoService } from '../payments/mercado-pago.service';
 
 const PUBLIC_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+type ProductVariantForOrder = {
+  id: string;
+  skuSuffix?: string | null;
+  measurement?: string | null;
+  adjustmentValue: unknown;
+  stock?: number;
+  onDemand?: boolean;
+};
+
 @Injectable()
 export class PublicCatalogService {
   private readonly logger = new Logger(PublicCatalogService.name);
@@ -155,6 +164,11 @@ export class PublicCatalogService {
         quantity: number;
         imageUrl: string | null;
       }> = [];
+      const stockDeductions: Array<{
+        productId: string;
+        variantId?: string;
+        quantity: number;
+      }> = [];
 
       for (const item of dto.items) {
         if (!item.productId) {
@@ -182,7 +196,38 @@ export class PublicCatalogService {
           );
         }
 
-        const unitPrice = this.resolveAuthoritativeUnitPrice(product, item);
+        const { unitPrice, matchedVariant } = this.resolveAuthoritativeItem(product, item);
+
+        if (matchedVariant?.onDemand === true) {
+          throw new BadRequestException(
+            'Opção selecionada está sob consulta e indisponível para compra online.',
+          );
+        }
+
+        const variants = Array.isArray(product.variants) ? product.variants : [];
+        const tracksVariantStock = variants.some(
+          (v) => typeof v.stock === 'number' && v.stock > 0,
+        );
+
+        let decrementedVariantId: string | undefined;
+        if (matchedVariant && tracksVariantStock && tx.productVariant?.updateMany) {
+          const variantDecremented = await tx.productVariant.updateMany({
+            where: {
+              id: matchedVariant.id,
+              productId: product.id,
+              stock: { gte: item.quantity },
+            },
+            data: { stock: { decrement: item.quantity } },
+          });
+
+          if (!variantDecremented || variantDecremented.count === 0) {
+            const variantLabel = (matchedVariant.measurement || matchedVariant.skuSuffix || '').trim();
+            throw new BadRequestException(
+              `Estoque insuficiente para ${product.name}${variantLabel ? ` (${variantLabel})` : ''}. Disponível: ${matchedVariant.stock ?? 0}, Solicitado: ${item.quantity}`,
+            );
+          }
+          decrementedVariantId = matchedVariant.id;
+        }
 
         const decremented = await tx.product.updateMany({
           where: {
@@ -213,13 +258,19 @@ export class PublicCatalogService {
           },
         });
 
+        const variantLabel = (matchedVariant?.measurement || matchedVariant?.skuSuffix || '').trim();
         resolvedItems.push({
           productId: product.id,
-          name: product.name,
+          name: variantLabel ? `${product.name} (${variantLabel})` : product.name,
           code: product.code ?? null,
           salePrice: unitPrice,
           quantity: item.quantity,
           imageUrl: product.imageUrl ?? null,
+        });
+        stockDeductions.push({
+          productId: product.id,
+          variantId: decrementedVariantId,
+          quantity: item.quantity,
         });
       }
 
@@ -250,6 +301,7 @@ export class PublicCatalogService {
       return {
         order,
         resolvedItems,
+        stockDeductions,
         serverTotal,
       };
     });
@@ -300,7 +352,7 @@ export class PublicCatalogService {
         await this.rollbackFailedGatewayOrder(
           orderResult.order.id,
           tenantUserId,
-          orderResult.resolvedItems,
+          orderResult.stockDeductions,
         );
         throw mpError;
       }
@@ -312,7 +364,7 @@ export class PublicCatalogService {
   private async rollbackFailedGatewayOrder(
     orderId: string,
     userId: string,
-    items: Array<{ productId: string; quantity: number }>,
+    items: Array<{ productId: string; variantId?: string; quantity: number }>,
   ): Promise<void> {
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -325,6 +377,12 @@ export class PublicCatalogService {
         });
 
         for (const item of items) {
+          if (item.variantId && tx.productVariant?.updateMany) {
+            await tx.productVariant.updateMany({
+              where: { id: item.variantId, productId: item.productId },
+              data: { stock: { increment: item.quantity } },
+            });
+          }
           const updated = await tx.product.update({
             where: { id: item.productId },
             data: { quantity: { increment: item.quantity } },
@@ -357,10 +415,10 @@ export class PublicCatalogService {
     return Number(basePrice.toFixed(2));
   }
 
-  private resolveAuthoritativeUnitPrice(
-    product: { salePrice: unknown; variants?: Array<{ id: string; adjustmentValue: unknown }> },
+  private resolveAuthoritativeItem(
+    product: { salePrice: unknown; variants?: ProductVariantForOrder[] },
     item: { variantId?: string; salePrice?: number },
-  ): number {
+  ): { unitPrice: number; matchedVariant?: ProductVariantForOrder } {
     const basePrice = Number(product.salePrice) || 0;
     const variants = Array.isArray(product.variants) ? product.variants : [];
 
@@ -369,7 +427,10 @@ export class PublicCatalogService {
       if (!matched) {
         throw new BadRequestException('Variação selecionada não encontrada para este produto.');
       }
-      return this.computeVariantPrice(basePrice, matched.adjustmentValue);
+      return {
+        unitPrice: this.computeVariantPrice(basePrice, matched.adjustmentValue),
+        matchedVariant: matched,
+      };
     }
 
     if (variants.length > 0 && item.salePrice !== undefined) {
@@ -378,11 +439,14 @@ export class PublicCatalogService {
         (v) => Math.abs(this.computeVariantPrice(basePrice, v.adjustmentValue) - clientPrice) <= 0.01,
       );
       if (matchingVariant) {
-        return this.computeVariantPrice(basePrice, matchingVariant.adjustmentValue);
+        return {
+          unitPrice: this.computeVariantPrice(basePrice, matchingVariant.adjustmentValue),
+          matchedVariant: matchingVariant,
+        };
       }
     }
 
-    return Number(basePrice.toFixed(2));
+    return { unitPrice: Number(basePrice.toFixed(2)) };
   }
 
   private normalizeSlug(slug: string | undefined): string {

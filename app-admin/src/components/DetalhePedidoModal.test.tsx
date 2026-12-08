@@ -110,4 +110,43 @@ describe('DetalhePedidoModal', () => {
       expect(onCloseMock).toHaveBeenCalled();
     }
   });
+
+  it('usa os dados reais da loja (storeConfig) no comprovante e na declaração de conteúdo sem expor "Hive ERP"', () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const pedidoMock: any = {
+      id: 'ped-store-1',
+      status: 'Pago',
+      customerName: 'Mariana Costa',
+      customerPhone: '11977776666',
+      total: 199.9,
+      items: [{ name: 'Brinco Pérola', salePrice: 199.9, quantity: 1 }],
+    };
+
+    const { container } = render(
+      <DetalhePedidoModal
+        isOpen={true}
+        onClose={vi.fn()}
+        pedido={pedidoMock}
+        storeConfig={{
+          storeName: 'Aurora Joias',
+          cnpjEmitente: '12.345.678/0001-90',
+          whatsappNumber: '11988887777',
+        }}
+      />
+    );
+
+    expect(screen.getByText('Aurora Joias • CNPJ/CPF: 12.345.678/0001-90')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Visualizar na Tela/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Declaração de Conteúdo$/i }));
+
+    expect(screen.getByText('Aurora Joias')).toBeInTheDocument();
+    expect(screen.getByText('CNPJ/CPF: 12.345.678/0001-90')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Imprimir Declaração de Conteúdo/i }));
+    expect(screen.getAllByText('Aurora Joias').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('WhatsApp: 11988887777')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Hive ERP/i);
+    printSpy.mockRestore();
+  });
 });
