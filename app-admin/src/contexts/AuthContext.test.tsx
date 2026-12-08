@@ -67,6 +67,7 @@ vi.mock('../services/apiService', () => ({
     defaults: { headers: { common: {} as Record<string, string> } },
     get: mockApiGet,
   },
+  clearPlatformAccessKey: vi.fn(),
   onboardMerchant: vi.fn(),
   registerSubscriptionExpiredHandler: (handler: ((sub?: SubscriptionSummary) => void) | null) => {
     expiredHandlerRef.current = handler;

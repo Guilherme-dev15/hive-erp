@@ -12,7 +12,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuthGuard, getAdminEmails } from './auth.guard';
+import { AuthGuard } from './auth.guard';
 import { OnboardDto } from './dto/onboard.dto';
 import { RegisterDto } from './dto/register.dto';
 import { BillingActionType, Prisma, Role, SubscriptionStatus } from '@prisma/client';
@@ -60,10 +60,8 @@ export class AuthController {
     }
   }
 
-  private resolveIsSuperAdmin(email: string | null | undefined, flag?: boolean): boolean {
-    if (flag === true) return true;
-    const normalized = email?.trim().toLowerCase();
-    return Boolean(normalized && getAdminEmails().includes(normalized));
+  private resolveIsSuperAdmin(_email: string | null | undefined, flag?: boolean): boolean {
+    return flag === true;
   }
 
   private mapRole(role: Role): 'admin' | 'editor' | 'viewer' {
@@ -275,7 +273,7 @@ export class AuthController {
         email: dbUser.email,
         role: this.mapRole(dbUser.role),
         active: dbUser.active,
-        isSuperAdmin,
+        ...(isSuperAdmin ? { isSuperAdmin: true } : {}),
         store: dbUser.config
           ? {
               id: dbUser.config.id,
@@ -343,7 +341,7 @@ export class AuthController {
         role: this.mapRole(existingUser.role),
         active: existingUser.active,
         isNew: false,
-        isSuperAdmin,
+        ...(isSuperAdmin ? { isSuperAdmin: true } : {}),
         store: existingUser.config
           ? {
               id: existingUser.config.id,
@@ -435,7 +433,7 @@ export class AuthController {
         role: 'admin',
         active: newUser.active,
         isNew: true,
-        isSuperAdmin,
+        ...(isSuperAdmin ? { isSuperAdmin: true } : {}),
         store: {
           id: newUser.config!.id,
           storeName: newUser.config!.storeName,

@@ -215,7 +215,6 @@ describe('Auditoria E2E Multitenant & Onboarding SaaS (Regra 4)', () => {
         role: 'admin',
         active: true,
         isNew: true,
-        isSuperAdmin: false,
         store: {
           id: 'cfg-tenant-b',
           storeName: 'Pratas do Brasil',
@@ -226,6 +225,8 @@ describe('Auditoria E2E Multitenant & Onboarding SaaS (Regra 4)', () => {
           isBlocked: false,
         },
       });
+      expect('isSuperAdmin' in res.body).toBe(false);
+      expect(res.body.isSuperAdmin).toBeUndefined();
 
       expect(prismaMock.user.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -924,44 +925,54 @@ describe('Auditoria E2E Multitenant & Onboarding SaaS (Regra 4)', () => {
   });
 
   // ==========================================================================
-  // 15. PRIVILÉGIO & ISOLAMENTO SUPER-ADMIN
+  // 15. PRIVILÉGIO & ISOLAMENTO STEALTH DO CONSOLE OPERACIONAL
   // ==========================================================================
-  describe('15. Segurança Super-Admin (403 para Lojistas)', () => {
-    it('Lojista comum (OWNER Tenant B) toma 403 em todas as rotas de /api/v2/super-admin/*', async () => {
+  describe('15. Segurança Console Operacional (404 Stealth para Lojistas e Probes)', () => {
+    it('Lojista comum (OWNER Tenant B) e usuário não autenticado recebem 404 stealth em todas as rotas de /api/v2/_internal/ops/*', async () => {
       await request(app.getHttpServer())
-        .get('/api/v2/super-admin/overview')
-        .set('x-tenant-id', 'uuid-tenant-B')
-        .set('x-tenant-email', 'tenant-b@lojista.com')
-        .expect(403);
+        .get('/api/v2/_internal/ops/overview')
+        .expect(404);
 
       await request(app.getHttpServer())
-        .get('/api/v2/super-admin/tenants')
+        .get('/api/v2/_internal/ops/overview')
         .set('x-tenant-id', 'uuid-tenant-B')
         .set('x-tenant-email', 'tenant-b@lojista.com')
-        .expect(403);
+        .expect(404);
 
       await request(app.getHttpServer())
-        .patch('/api/v2/super-admin/tenants/uuid-tenant-A/subscription')
+        .get('/api/v2/_internal/ops/tenants')
+        .set('x-tenant-id', 'uuid-tenant-B')
+        .set('x-tenant-email', 'tenant-b@lojista.com')
+        .expect(404);
+
+      await request(app.getHttpServer())
+        .patch('/api/v2/_internal/ops/tenants/uuid-tenant-A/subscription')
         .set('x-tenant-id', 'uuid-tenant-B')
         .set('x-tenant-email', 'tenant-b@lojista.com')
         .send({ action: 'ACTIVATE_MONTHLY', days: 30 })
-        .expect(403);
+        .expect(404);
 
       await request(app.getHttpServer())
-        .post('/api/v2/super-admin/tenants/uuid-tenant-A/import-products')
+        .post('/api/v2/_internal/ops/tenants/uuid-tenant-A/import-products')
         .set('x-tenant-id', 'uuid-tenant-B')
         .set('x-tenant-email', 'tenant-b@lojista.com')
         .send({ products: [{ name: 'Invasão', salePrice: 10 }] })
-        .expect(403);
-    });
+        .expect(404);
 
-    it('Mesmo com flag isSuperAdmin forjada sem e-mail da allowlist, acesso a /api/v2/super-admin/overview retorna 403', async () => {
       await request(app.getHttpServer())
         .get('/api/v2/super-admin/overview')
         .set('x-tenant-id', 'uuid-tenant-B')
+        .set('x-tenant-email', 'tenant-b@lojista.com')
+        .expect(404);
+    });
+
+    it('Mesmo com flag isSuperAdmin forjada sem e-mail da allowlist, acesso a /api/v2/_internal/ops/overview retorna 404 stealth', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v2/_internal/ops/overview')
+        .set('x-tenant-id', 'uuid-tenant-B')
         .set('x-tenant-email', 'invasor@lojista.com')
         .set('x-super-admin', 'true')
-        .expect(403);
+        .expect(404);
     });
   });
 });

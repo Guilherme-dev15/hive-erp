@@ -296,7 +296,7 @@ export function AssinaturaPage({ mode = 'normal' }: AssinaturaPageProps) {
               }`}
             >
               {subscription?.isExempt
-                ? 'Ativa • Master Super Admin (Hive Pratas)'
+                ? 'Ativa • Plano Corporativo'
                 : effectiveStatus === 'ACTIVE'
                   ? 'Plano Ativo'
                   : effectiveStatus === 'TRIAL'

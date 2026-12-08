@@ -39,7 +39,26 @@ export function getAdminEmails(): string[] {
   const envEmails = process.env.ADMIN_EMAILS
     ? process.env.ADMIN_EMAILS.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
     : [];
-  return Array.from(new Set([...KNOWN_ADMIN_EMAILS, ...envEmails]));
+  if (process.env.NODE_ENV === 'production') {
+    return Array.from(new Set(envEmails));
+  }
+  return envEmails.length > 0 ? Array.from(new Set(envEmails)) : [...KNOWN_ADMIN_EMAILS];
+}
+
+export function getSuperAdminUids(): string[] {
+  return process.env.SUPER_ADMIN_UIDS
+    ? process.env.SUPER_ADMIN_UIDS.split(',').map((u) => u.trim()).filter(Boolean)
+    : [];
+}
+
+export function isAuthorizedSuperAdminUid(uid?: string | null): boolean {
+  const allowedUids = getSuperAdminUids();
+  if (process.env.NODE_ENV === 'production') {
+    if (allowedUids.length === 0) return false;
+    return Boolean(uid && allowedUids.includes(uid.trim()));
+  }
+  if (allowedUids.length === 0) return true;
+  return Boolean(uid && allowedUids.includes(uid.trim()));
 }
 
 @Injectable()
@@ -107,7 +126,15 @@ export class AuthGuard implements CanActivate {
 
     const normalizedEmail = firebaseEmail?.trim().toLowerCase();
     const adminEmails = getAdminEmails();
-    const isAdmin = Boolean(normalizedEmail && emailVerified && adminEmails.includes(normalizedEmail));
+    const providerOk =
+      process.env.NODE_ENV !== 'production' || !signInProvider || signInProvider === 'google.com';
+    const isAdmin = Boolean(
+      normalizedEmail &&
+        emailVerified &&
+        providerOk &&
+        adminEmails.includes(normalizedEmail) &&
+        isAuthorizedSuperAdminUid(firebaseUid),
+    );
 
     let user: any = null;
     try {

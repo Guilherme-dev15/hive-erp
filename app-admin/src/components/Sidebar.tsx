@@ -1,4 +1,4 @@
-import React, { ElementType } from 'react';
+import React, { ElementType, useRef } from 'react';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -11,7 +11,6 @@ import {
   Calculator,
   Settings,
   CreditCard,
-  ShieldCheck,
   LogOut,
   Shield,
   X,
@@ -39,7 +38,7 @@ export type Pagina =
   | 'relatorios'
   | 'equipe'
   | 'assinatura'
-  | 'super-admin'
+  | 'ops-console'
   | 'configuracoes';
 
 interface NavGroup {
@@ -92,11 +91,6 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const SUPER_ADMIN_GROUP: NavGroup = {
-  title: 'Plataforma',
-  items: [{ id: 'super-admin', label: 'Super Admin', icon: ShieldCheck }],
-};
-
 interface SidebarProps {
   paginaAtual: Pagina;
   onNavigate: (pagina: Pagina) => void;
@@ -112,6 +106,7 @@ export function Sidebar({
 }: SidebarProps) {
   const { user, userData, logout } = useAuth();
   const { theme } = useTheme();
+  const logoTapRef = useRef<{ count: number; startedAt: number }>({ count: 0, startedAt: 0 });
 
   const primaryColor = theme.primaryColor || '#D4AF37';
   const contrastOnPrimary = getContrastColor(primaryColor);
@@ -121,8 +116,25 @@ export function Sidebar({
     onCloseMobile();
   };
 
+  const handleBrandTap = () => {
+    if (userData?.isSuperAdmin === true) {
+      const now = Date.now();
+      if (now - logoTapRef.current.startedAt > 2000) {
+        logoTapRef.current = { count: 1, startedAt: now };
+      } else {
+        logoTapRef.current.count += 1;
+      }
+      if (logoTapRef.current.count >= 5) {
+        logoTapRef.current = { count: 0, startedAt: 0 };
+        handleItemClick('ops-console');
+        return;
+      }
+    }
+    handleItemClick('dashboard');
+  };
+
   const catalogUrl = getCatalogUrl(theme.slug);
-  const visibleGroups = userData?.isSuperAdmin ? [...NAV_GROUPS, SUPER_ADMIN_GROUP] : NAV_GROUPS;
+  const visibleGroups = NAV_GROUPS;
 
   return (
     <>
@@ -144,7 +156,7 @@ export function Sidebar({
         <div className="h-16 px-5 flex items-center justify-between border-b border-gray-800/80">
           <div
             className="flex items-center gap-3 cursor-pointer group"
-            onClick={() => handleItemClick('dashboard')}
+            onClick={handleBrandTap}
           >
             <div
               className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-lg shadow-sm transition-transform group-hover:scale-105"
@@ -247,15 +259,7 @@ export function Sidebar({
                   <span className="text-xs font-semibold text-white truncate max-w-[105px]">
                     {userData?.name || 'Lojista'}
                   </span>
-                  {userData?.isSuperAdmin ? (
-                    <span
-                      title="Master Super Admin"
-                      className="inline-flex items-center gap-0.5 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40"
-                    >
-                      <Shield size={10} className="text-amber-300" />
-                      <span>Master</span>
-                    </span>
-                  ) : userData?.role === 'admin' ? (
+                  {userData?.role === 'admin' ? (
                     <span title="Administrador">
                       <Shield size={11} style={{ color: primaryColor }} />
                     </span>

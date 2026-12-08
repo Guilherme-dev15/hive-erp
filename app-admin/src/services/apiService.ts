@@ -44,12 +44,45 @@ export const apiClient = axios.create({
   baseURL: API_URL,
 });
 
+const PLATFORM_ACCESS_KEY_STORAGE = '_hive_ops_k';
+
+export const getPlatformAccessKey = (): string | null => {
+  try {
+    const val = window.sessionStorage.getItem(PLATFORM_ACCESS_KEY_STORAGE);
+    return val && val.trim().length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+};
+
+export const setPlatformAccessKey = (key: string): void => {
+  try {
+    window.sessionStorage.setItem(PLATFORM_ACCESS_KEY_STORAGE, key.trim());
+  } catch {
+    // noop
+  }
+};
+
+export const clearPlatformAccessKey = (): void => {
+  try {
+    window.sessionStorage.removeItem(PLATFORM_ACCESS_KEY_STORAGE);
+  } catch {
+    // noop
+  }
+};
+
 apiClient.interceptors.request.use(
   async (config) => {
     const user = auth.currentUser;
     if (user) {
       const token = await user.getIdToken();
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (config.url?.startsWith('/api/v2/_internal/ops') && !config.headers['x-platform-access-key']) {
+      const accessKey = getPlatformAccessKey();
+      if (accessKey) {
+        config.headers['x-platform-access-key'] = accessKey;
+      }
     }
     return config;
   },
@@ -587,8 +620,23 @@ export const cancelProductSetupRequest = async (
   return data;
 };
 
+export const verifyPlatformAccessKey = async (
+  key: string
+): Promise<{ verified: boolean }> => {
+  const { data } = await apiClient.post<{ verified: boolean }>(
+    '/api/v2/_internal/ops/verify-access',
+    {},
+    {
+      headers: {
+        'x-platform-access-key': key.trim(),
+      },
+    }
+  );
+  return data;
+};
+
 export const getSuperAdminOverview = async (): Promise<SuperAdminOverview> => {
-  const { data } = await apiClient.get<SuperAdminOverview>('/api/v2/super-admin/overview');
+  const { data } = await apiClient.get<SuperAdminOverview>('/api/v2/_internal/ops/overview');
   return data;
 };
 
@@ -596,7 +644,7 @@ export const getSuperAdminTenants = async (params?: {
   search?: string;
   status?: string;
 }): Promise<SuperAdminTenantItem[]> => {
-  const { data } = await apiClient.get<SuperAdminTenantItem[]>('/api/v2/super-admin/tenants', {
+  const { data } = await apiClient.get<SuperAdminTenantItem[]>('/api/v2/_internal/ops/tenants', {
     params,
   });
   return data;
@@ -613,7 +661,7 @@ export const updateTenantSubscription = async (
   }
 ): Promise<{ userId: string; active: boolean; subscription: SubscriptionSummary }> => {
   const { data } = await apiClient.patch(
-    `/api/v2/super-admin/tenants/${userId}/subscription`,
+    `/api/v2/_internal/ops/tenants/${userId}/subscription`,
     payload
   );
   return data;
@@ -624,7 +672,7 @@ export const getSuperAdminSetupRequests = async (params?: {
   search?: string;
 }): Promise<SuperAdminSetupRequestItem[]> => {
   const { data } = await apiClient.get<SuperAdminSetupRequestItem[]>(
-    '/api/v2/super-admin/setup-requests',
+    '/api/v2/_internal/ops/setup-requests',
     { params }
   );
   return data;
@@ -643,7 +691,7 @@ export const updateSuperAdminSetupRequest = async (
   setupRequest: ProductSetupRequestItem;
   activatedSubscription: SubscriptionSummary | null;
 }> => {
-  const { data } = await apiClient.patch(`/api/v2/super-admin/setup-requests/${id}`, payload);
+  const { data } = await apiClient.patch(`/api/v2/_internal/ops/setup-requests/${id}`, payload);
   return data;
 };
 
@@ -655,7 +703,7 @@ export const importProductsForTenant = async (
   }
 ): Promise<{ count: number }> => {
   const { data } = await apiClient.post<{ count: number }>(
-    `/api/v2/super-admin/tenants/${userId}/import-products`,
+    `/api/v2/_internal/ops/tenants/${userId}/import-products`,
     payload
   );
   return data;

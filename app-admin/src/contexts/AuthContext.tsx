@@ -19,6 +19,7 @@ import { auth } from '../services/firebase/firebaseConfig';
 import toast from 'react-hot-toast';
 import {
   apiClient,
+  clearPlatformAccessKey,
   onboardMerchant,
   registerSubscriptionExpiredHandler,
 } from '../services/apiService';
@@ -567,6 +568,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [user, fetchAndApplyMe]);
 
   const logout = async () => {
+    clearPlatformAccessKey();
     await signOut(auth);
     setUser(null);
     setUserData(null);

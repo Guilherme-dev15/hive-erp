@@ -10,6 +10,10 @@ const {
   mockGetSetupRequests,
   mockUpdateSetupRequest,
   mockImportForTenant,
+  mockGetAccessKey,
+  mockSetAccessKey,
+  mockClearAccessKey,
+  mockVerifyAccessKey,
   mockToastSuccess,
 } = vi.hoisted(() => ({
   mockGetOverview: vi.fn(),
@@ -18,6 +22,10 @@ const {
   mockGetSetupRequests: vi.fn(),
   mockUpdateSetupRequest: vi.fn(),
   mockImportForTenant: vi.fn(),
+  mockGetAccessKey: vi.fn(),
+  mockSetAccessKey: vi.fn(),
+  mockClearAccessKey: vi.fn(),
+  mockVerifyAccessKey: vi.fn(),
   mockToastSuccess: vi.fn(),
 }));
 
@@ -28,6 +36,10 @@ vi.mock('../services/apiService', () => ({
   getSuperAdminSetupRequests: mockGetSetupRequests,
   updateSuperAdminSetupRequest: mockUpdateSetupRequest,
   importProductsForTenant: mockImportForTenant,
+  getPlatformAccessKey: mockGetAccessKey,
+  setPlatformAccessKey: mockSetAccessKey,
+  clearPlatformAccessKey: mockClearAccessKey,
+  verifyPlatformAccessKey: mockVerifyAccessKey,
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -40,6 +52,7 @@ vi.mock('react-hot-toast', () => ({
 describe('SuperAdminPage (Gestão de Lojas, Trials e Order Bumps)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetAccessKey.mockReturnValue('chave-teste-valida');
     mockGetOverview.mockResolvedValue({
       totalTenants: 4,
       trialTenants: 2,
@@ -175,5 +188,30 @@ describe('SuperAdminPage (Gestão de Lojas, Trials e Order Bumps)', () => {
     expect(messageBox).toBeTruthy();
     expect(messageBox.value).toContain('pratas-brasil');
     expect(messageBox.value).not.toContain('hive-erp.vercel.app/c/');
+  });
+
+  it('exige desbloqueio no Cofre quando não há chave em sessionStorage e permite bloquear novamente', async () => {
+    mockGetAccessKey.mockReturnValue(null);
+    mockVerifyAccessKey.mockResolvedValue({ verified: true });
+
+    render(<SuperAdminPage />);
+
+    expect(screen.getByText('Cofre de Acesso Restrito')).toBeInTheDocument();
+    expect(mockGetOverview).not.toHaveBeenCalled();
+
+    const input = screen.getByLabelText('Chave Secreta de Sessão');
+    fireEvent.change(input, { target: { value: 'minha-chave-forte' } });
+    fireEvent.click(screen.getByRole('button', { name: /Desbloquear Console/i }));
+
+    await waitFor(() => {
+      expect(mockVerifyAccessKey).toHaveBeenCalledWith('minha-chave-forte');
+      expect(mockSetAccessKey).toHaveBeenCalledWith('minha-chave-forte');
+    });
+
+    expect(await screen.findByText('Pratas do Brasil')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Bloquear Cofre/i }));
+    expect(mockClearAccessKey).toHaveBeenCalled();
+    expect(screen.getByText('Cofre de Acesso Restrito')).toBeInTheDocument();
   });
 });

@@ -134,7 +134,8 @@ describe('AuthController', () => {
     const result = await controller.getMe({ user: { id: null, legacyId: 'legacy-uid' } });
 
     expect(result.role).toBe('editor');
-    expect(result.isSuperAdmin).toBe(false);
+    expect(result.isSuperAdmin).toBeUndefined();
+    expect('isSuperAdmin' in result).toBe(false);
     expect(result.subscription).toEqual(mockTrialAccess);
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
       where: { legacyId: 'legacy-uid' },
@@ -167,7 +168,36 @@ describe('AuthController', () => {
 
     expect(result.subscription.isBlocked).toBe(true);
     expect(result.subscription.effectiveStatus).toBe('EXPIRED');
-    expect(result.isSuperAdmin).toBe(false);
+    expect(result.isSuperAdmin).toBeUndefined();
+    expect('isSuperAdmin' in result).toBe(false);
+  });
+
+  it('should NOT grant isSuperAdmin in getMe when req.user.isSuperAdmin is false even if DB email matches allowlist', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'uuid-admin-unverified',
+      name: 'Guilherme',
+      email: 'guilherme.macedo1598@gmail.com',
+      role: 'OWNER',
+      active: true,
+      config: { id: 'cfg-1', storeName: 'Hive Pratas', publicSlug: 'hive', primaryColor: '#D4AF37', secondaryColor: '#343434' },
+      subscription: {
+        status: 'ACTIVE',
+        planCode: 'PRO_MONTHLY',
+        monthlyPriceCents: 9700,
+        trialStartsAt: mockTrialAccess.trialStartsAt,
+        trialEndsAt: mockTrialAccess.trialEndsAt,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+        isExempt: true,
+      },
+    });
+
+    const result = await controller.getMe({
+      user: { id: 'uuid-admin-unverified', legacyId: 'uid-x', isSuperAdmin: false },
+    });
+
+    expect('isSuperAdmin' in result).toBe(false);
+    expect(result.isSuperAdmin).toBeUndefined();
   });
 
   it('should throw UnauthorizedException when user is not found in database', async () => {

@@ -98,7 +98,7 @@ describe('Sidebar & Topbar (Navegação SaaS Moderna)', () => {
       expect(screen.queryByRole('button', { name: /Super Admin/i })).not.toBeInTheDocument();
     });
 
-    it('exibe grupo Plataforma e item Super Admin apenas quando isSuperAdmin for true', () => {
+    it('oculta totalmente Plataforma, Super Admin e selo Master mesmo quando isSuperAdmin for true e libera ops-console após 5 cliques no logo', () => {
       mockAuthState.userData = { name: 'Admin Plataforma', role: 'admin', isSuperAdmin: true };
       render(
         <Sidebar
@@ -109,10 +109,37 @@ describe('Sidebar & Topbar (Navegação SaaS Moderna)', () => {
         />
       );
 
-      expect(screen.getByText('Plataforma')).toBeInTheDocument();
-      const superAdminBtn = screen.getByRole('button', { name: /Super Admin/i });
-      fireEvent.click(superAdminBtn);
-      expect(mockNavigate).toHaveBeenCalledWith('super-admin');
+      expect(screen.queryByText('Plataforma')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Super Admin/i })).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Master$/i)).not.toBeInTheDocument();
+
+      const brandTrigger = screen.getByText('HIVE ERP');
+      for (let i = 0; i < 4; i++) {
+        fireEvent.click(brandTrigger);
+      }
+      expect(mockNavigate).not.toHaveBeenCalledWith('ops-console');
+
+      fireEvent.click(brandTrigger);
+      expect(mockNavigate).toHaveBeenCalledWith('ops-console');
+    });
+
+    it('não abre ops-console após 5 cliques no logo quando isSuperAdmin for false', () => {
+      mockAuthState.userData = { name: 'Maria Joalheira', role: 'admin', isSuperAdmin: false };
+      render(
+        <Sidebar
+          paginaAtual="dashboard"
+          onNavigate={mockNavigate}
+          mobileOpen={false}
+          onCloseMobile={mockCloseMobile}
+        />
+      );
+
+      const brandTrigger = screen.getByText('HIVE ERP');
+      for (let i = 0; i < 5; i++) {
+        fireEvent.click(brandTrigger);
+      }
+      expect(mockNavigate).not.toHaveBeenCalledWith('ops-console');
+      expect(mockNavigate).toHaveBeenCalledWith('dashboard');
     });
 
     it('navega para a página de Clientes ao clicar no item correspondente', () => {

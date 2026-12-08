@@ -285,17 +285,32 @@ describe('App shell com páginas sob demanda', () => {
     expect(screen.getByText('Vitrine Pública Online')).toBeInTheDocument();
   });
 
-  it('exibe SuperAdminPage apenas quando isSuperAdmin for true', async () => {
+  it('abre Console Operacional apenas via atalho secreto quando isSuperAdmin for true', async () => {
     authState.userData = {
-      name: 'Super Admin',
+      name: 'Admin',
+      role: 'admin',
+      isSuperAdmin: false,
+    };
+
+    const { unmount } = render(<App />);
+    expect(await screen.findByText('Dashboard lazy page')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Super Admin/i })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'H', ctrlKey: true, shiftKey: true, altKey: true });
+    expect(screen.queryByText('SuperAdmin lazy page')).not.toBeInTheDocument();
+    unmount();
+
+    authState.userData = {
+      name: 'Admin',
       role: 'admin',
       isSuperAdmin: true,
     };
 
     render(<App />);
+    expect(await screen.findByText('Dashboard lazy page')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Super Admin/i })).not.toBeInTheDocument();
 
-    const superAdminBtn = await screen.findByRole('button', { name: /Super Admin/i });
-    fireEvent.click(superAdminBtn);
+    fireEvent.keyDown(window, { key: 'H', ctrlKey: true, shiftKey: true, altKey: true });
 
     expect(await screen.findByText('SuperAdmin lazy page')).toBeInTheDocument();
   });

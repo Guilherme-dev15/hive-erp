@@ -15,16 +15,24 @@ import {
   Copy,
   ExternalLink,
   Sparkles,
+  Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import {
+  clearPlatformAccessKey,
+  getPlatformAccessKey,
   getSuperAdminOverview,
   getSuperAdminSetupRequests,
   getSuperAdminTenants,
   importProductsForTenant,
+  setPlatformAccessKey,
   updateSuperAdminSetupRequest,
   updateTenantSubscription,
+  verifyPlatformAccessKey,
 } from '../services/apiService';
 import { getCatalogUrl } from '../utils/catalogUrl';
 import type {
@@ -123,6 +131,12 @@ const REMARKETING_TEMPLATES: RemarketingTemplate[] = [
 ];
 
 export function SuperAdminPage() {
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => Boolean(getPlatformAccessKey()));
+  const [passkeyInput, setPasskeyInput] = useState('');
+  const [showPasskey, setShowPasskey] = useState(false);
+  const [verifyingKey, setVerifyingKey] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+
   const [activeTab, setActiveTab] = useState<'tenants' | 'setups'>('tenants');
   const [overview, setOverview] = useState<SuperAdminOverview | null>(null);
   const [tenants, setTenants] = useState<SuperAdminTenantItem[]>([]);
@@ -202,6 +216,10 @@ export function SuperAdminPage() {
   };
 
   const loadAll = useCallback(async () => {
+    if (!isUnlocked) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [ov, tList, sList] = await Promise.all([
@@ -218,17 +236,60 @@ export function SuperAdminPage() {
       setOverview(ov);
       setTenants(tList);
       setSetupRequests(sList);
-    } catch (error) {
-      console.error('Erro ao carregar Super-Admin:', error);
+    } catch (error: unknown) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 401 || status === 404) {
+        clearPlatformAccessKey();
+        setIsUnlocked(false);
+        setKeyError('Chave de acesso inválida ou sessão bloqueada.');
+        return;
+      }
+      console.error('Erro ao carregar console operacional:', error);
       toast.error('Não foi possível carregar os dados da plataforma.');
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, statusFilter, setupStatusFilter]);
+  }, [isUnlocked, searchTerm, statusFilter, setupStatusFilter]);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    if (isUnlocked) {
+      loadAll();
+    }
+  }, [isUnlocked, loadAll]);
+
+  const handleUnlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = passkeyInput.trim();
+    if (!trimmed) {
+      setKeyError('Informe a chave de acesso.');
+      return;
+    }
+
+    setVerifyingKey(true);
+    setKeyError(null);
+    try {
+      await verifyPlatformAccessKey(trimmed);
+      setPlatformAccessKey(trimmed);
+      setPasskeyInput('');
+      setIsUnlocked(true);
+      toast.success('Cofre desbloqueado.');
+    } catch {
+      clearPlatformAccessKey();
+      setKeyError('Chave de acesso inválida.');
+    } finally {
+      setVerifyingKey(false);
+    }
+  };
+
+  const handleLockVault = () => {
+    clearPlatformAccessKey();
+    setIsUnlocked(false);
+    setPasskeyInput('');
+    setKeyError(null);
+    setOverview(null);
+    setTenants([]);
+    setSetupRequests([]);
+  };
 
   const handleTenantAction = async (
     tenant: SuperAdminTenantItem,
@@ -323,6 +384,63 @@ export function SuperAdminPage() {
       setImporting(false);
     }
   };
+
+  if (!isUnlocked) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center p-4">
+        <form
+          onSubmit={handleUnlockSubmit}
+          className="w-full max-w-md bg-white rounded-3xl border border-gray-200 shadow-lg p-6 sm:p-8 space-y-5"
+        >
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-carvao text-dourado flex items-center justify-center shadow-sm">
+              <Lock size={22} />
+            </div>
+            <h2 className="text-lg font-extrabold text-gray-900">Cofre de Acesso Restrito</h2>
+            <p className="text-xs text-gray-500">
+              Confirme a chave de sessão para acessar o console operacional da plataforma.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="ops-passkey" className="block text-xs font-bold text-gray-700">
+              Chave Secreta de Sessão
+            </label>
+            <div className="relative">
+              <KeyRound size={15} className="absolute left-3 top-3 text-gray-400" />
+              <input
+                id="ops-passkey"
+                type={showPasskey ? 'text' : 'password'}
+                autoComplete="off"
+                value={passkeyInput}
+                onChange={(e) => setPasskeyInput(e.target.value)}
+                placeholder="Digite a chave de acesso"
+                className="w-full pl-9 pr-10 py-2.5 text-sm border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-dourado"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasskey((prev) => !prev)}
+                aria-label="Alternar visibilidade da chave"
+                className="absolute right-2.5 top-2.5 p-1 text-gray-400 hover:text-gray-600"
+              >
+                {showPasskey ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            {keyError && <p className="text-xs font-semibold text-red-600">{keyError}</p>}
+          </div>
+
+          <button
+            type="submit"
+            disabled={verifyingKey}
+            className="w-full py-3 rounded-xl bg-carvao hover:bg-gray-800 text-white text-sm font-bold flex items-center justify-center gap-2 transition disabled:opacity-60"
+          >
+            {verifyingKey ? <Loader2 size={16} className="animate-spin" /> : <Lock size={15} />}
+            <span>Desbloquear Console</span>
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-20">
@@ -454,6 +572,15 @@ export function SuperAdminPage() {
             title="Atualizar"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLockVault}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-xs font-bold text-gray-700 transition"
+          >
+            <Lock size={13} />
+            <span>Bloquear Cofre</span>
           </button>
         </div>
       </div>

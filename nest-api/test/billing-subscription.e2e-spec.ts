@@ -142,7 +142,7 @@ describe('Phase B - Assinatura, Trial 14d, Order Bump Setup e Super-Admin (e2e)'
     expect(onboardRes.body.subscription.effectiveStatus).toBe(SubscriptionStatus.TRIAL);
     expect(onboardRes.body.subscription.isBlocked).toBe(false);
 
-    // 2. Durante trial, API operacional funciona e lojista não acessa /super-admin
+    // 2. Durante trial, API operacional funciona e lojista toma 404 stealth no console operacional
     await request(app.getHttpServer())
       .get('/api/v2/products')
       .set('x-e2e-actor', 'merchant')
@@ -150,14 +150,14 @@ describe('Phase B - Assinatura, Trial 14d, Order Bump Setup e Super-Admin (e2e)'
       .expect(200);
 
     await request(app.getHttpServer())
-      .get('/api/v2/super-admin/tenants')
+      .get('/api/v2/_internal/ops/tenants')
       .set('x-e2e-actor', 'merchant')
       .set('x-e2e-user-id', tenantId)
-      .expect(403);
+      .expect(404);
 
     // 3. Super-Admin força expiração do trial -> painel bloqueia com 402 mas vitrine pública segue 200
     await request(app.getHttpServer())
-      .patch(`/api/v2/super-admin/tenants/${tenantId}/subscription`)
+      .patch(`/api/v2/_internal/ops/tenants/${tenantId}/subscription`)
       .set('x-e2e-actor', 'super-admin')
       .send({ action: 'EXPIRE_NOW', note: 'Teste E2E expiração' })
       .expect(200);
@@ -190,7 +190,7 @@ describe('Phase B - Assinatura, Trial 14d, Order Bump Setup e Super-Admin (e2e)'
 
     // 5. Super-Admin marca Order Bump como PAID + ativa plano mensal em transação atômica
     const setupUpdateRes = await request(app.getHttpServer())
-      .patch(`/api/v2/super-admin/setup-requests/${checkoutRes.body.setupRequestId}`)
+      .patch(`/api/v2/_internal/ops/setup-requests/${checkoutRes.body.setupRequestId}`)
       .set('x-e2e-actor', 'super-admin')
       .send({
         status: SetupRequestStatus.PAID,
@@ -205,7 +205,7 @@ describe('Phase B - Assinatura, Trial 14d, Order Bump Setup e Super-Admin (e2e)'
 
     // 6. Super-Admin importa lote de produtos diretamente para o lojista e conclui setup
     const importRes = await request(app.getHttpServer())
-      .post(`/api/v2/super-admin/tenants/${tenantId}/import-products`)
+      .post(`/api/v2/_internal/ops/tenants/${tenantId}/import-products`)
       .set('x-e2e-actor', 'super-admin')
       .send({
         setupRequestId: checkoutRes.body.setupRequestId,

@@ -99,6 +99,18 @@ function ProtectedLayout() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    if (userData?.isSuperAdmin !== true) return;
+    const handleOpsShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.altKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        setPagina((prev) => (prev === 'ops-console' ? 'dashboard' : 'ops-console'));
+      }
+    };
+    window.addEventListener('keydown', handleOpsShortcut);
+    return () => window.removeEventListener('keydown', handleOpsShortcut);
+  }, [userData?.isSuperAdmin]);
+
   const navigatePublic = (nextPath: string) => {
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
@@ -227,8 +239,8 @@ function ProtectedLayout() {
         return <EquipePage />;
       case 'assinatura':
         return <AssinaturaPage />;
-      case 'super-admin':
-        return userData?.isSuperAdmin ? <SuperAdminPage /> : <DashboardPage />;
+      case 'ops-console':
+        return userData?.isSuperAdmin ? <SuperAdminPage /> : <DashboardPage onNavigate={setPagina} />;
       case 'configuracoes':
         return <ConfiguracoesPage onNavigate={setPagina} />;
       default:

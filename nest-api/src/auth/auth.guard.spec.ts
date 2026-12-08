@@ -1,4 +1,4 @@
-import { AuthGuard } from './auth.guard';
+import { AuthGuard, getAdminEmails } from './auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 
@@ -19,6 +19,9 @@ import { getAuth } from 'firebase-admin/auth';
 describe('AuthGuard', () => {
   let guard: AuthGuard;
   let mockPrisma: any;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevAdminEmails = process.env.ADMIN_EMAILS;
+  const prevSuperAdminUids = process.env.SUPER_ADMIN_UIDS;
 
   beforeEach(() => {
     mockPrisma = {
@@ -33,10 +36,18 @@ describe('AuthGuard', () => {
     };
     guard = new AuthGuard(mockPrisma as PrismaService);
     process.env.NODE_ENV = 'production';
+    process.env.ADMIN_EMAILS = 'guibanks1@gmail.com,guilherme.macedo1598@gmail.com';
+    process.env.SUPER_ADMIN_UIDS = 'real-firebase-uid,new-google-uid,new-admin-uid,uid123';
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    if (prevAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = prevAdminEmails;
+    if (prevSuperAdminUids === undefined) delete process.env.SUPER_ADMIN_UIDS;
+    else process.env.SUPER_ADMIN_UIDS = prevSuperAdminUids;
   });
 
   const mockExecutionContext = (headers: Record<string, string>, reqObject: any = {}): ExecutionContext => {
@@ -369,5 +380,67 @@ describe('AuthGuard', () => {
       isSuperAdmin: false,
       phoneNumber: '+5511999998888',
     });
+  });
+
+  it('em NODE_ENV=production getAdminEmails ignora lista hardcoded e lê somente ADMIN_EMAILS', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.ADMIN_EMAILS = 'master@hiveerp.com.br';
+    expect(getAdminEmails()).toEqual(['master@hiveerp.com.br']);
+
+    delete process.env.ADMIN_EMAILS;
+    expect(getAdminEmails()).toEqual([]);
+  });
+
+  it('em NODE_ENV=production rejeita isSuperAdmin se SUPER_ADMIN_UIDS estiver ausente ou não incluir o UID do token', async () => {
+    process.env.ADMIN_EMAILS = 'guilherme.macedo1598@gmail.com';
+    delete process.env.SUPER_ADMIN_UIDS;
+
+    const context = mockExecutionContext({ authorization: 'Bearer valid-token' });
+    (getAuth().verifyIdToken as jest.Mock).mockResolvedValue({
+      uid: 'uid-nao-autorizado',
+      email: 'guilherme.macedo1598@gmail.com',
+      email_verified: true,
+      firebase: { sign_in_provider: 'google.com' },
+    });
+    mockPrisma.user.findFirst.mockResolvedValue({
+      id: 'pg-uuid-1',
+      legacyId: 'uid-nao-autorizado',
+      email: 'guilherme.macedo1598@gmail.com',
+      role: 'OWNER',
+      active: true,
+      config: { id: 'cfg-1' },
+    });
+
+    await guard.canActivate(context);
+    expect(context.switchToHttp().getRequest().user.isSuperAdmin).toBe(false);
+
+    process.env.SUPER_ADMIN_UIDS = 'uid-master-exclusivo';
+    const context2 = mockExecutionContext({ authorization: 'Bearer valid-token' });
+    await guard.canActivate(context2);
+    expect(context2.switchToHttp().getRequest().user.isSuperAdmin).toBe(false);
+  });
+
+  it('em NODE_ENV=production rejeita isSuperAdmin se sign_in_provider for password em vez de google.com', async () => {
+    process.env.ADMIN_EMAILS = 'guilherme.macedo1598@gmail.com';
+    process.env.SUPER_ADMIN_UIDS = 'uid-master-exclusivo';
+
+    const context = mockExecutionContext({ authorization: 'Bearer valid-token' });
+    (getAuth().verifyIdToken as jest.Mock).mockResolvedValue({
+      uid: 'uid-master-exclusivo',
+      email: 'guilherme.macedo1598@gmail.com',
+      email_verified: true,
+      firebase: { sign_in_provider: 'password' },
+    });
+    mockPrisma.user.findFirst.mockResolvedValue({
+      id: 'pg-uuid-master',
+      legacyId: 'uid-master-exclusivo',
+      email: 'guilherme.macedo1598@gmail.com',
+      role: 'OWNER',
+      active: true,
+      config: { id: 'cfg-1' },
+    });
+
+    await guard.canActivate(context);
+    expect(context.switchToHttp().getRequest().user.isSuperAdmin).toBe(false);
   });
 });
