@@ -3,6 +3,7 @@ import { Globe, Lock, LogOut, ShieldCheck, MessageCircle, AlertCircle } from 'lu
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../contexts/ThemeContext';
 import { getCatalogUrl } from '../utils/catalogUrl';
+import { getSupportWhatsappUrl } from '../utils/supportWhatsapp';
 
 interface BlockedSubscriptionShellProps {
   children: ReactNode;
@@ -15,9 +16,9 @@ export function BlockedSubscriptionShell({ children }: BlockedSubscriptionShellP
   const slug = userData?.store?.slug || theme.slug;
   const catalogUrl = getCatalogUrl(slug);
 
-  const whatsappSupportUrl = `https://wa.me/5511999999999?text=${encodeURIComponent(
-    `Olá! Sou da loja "${storeName}" e gostaria de regularizar meu acesso ao Hive ERP.`
-  )}`;
+  const whatsappSupportUrl = getSupportWhatsappUrl(
+    `Olá! Sou da loja "${storeName}" e gostaria de regularizar meu acesso ao Hive ERP.`,
+  );
 
   return (
     <div className="min-h-screen bg-off-white flex flex-col">

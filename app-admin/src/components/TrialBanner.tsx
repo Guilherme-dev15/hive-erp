@@ -1,4 +1,4 @@
-import { Clock, CreditCard, AlertTriangle, Sparkles, MessageCircle } from 'lucide-react';
+import { Clock, CreditCard, AlertTriangle, Sparkles } from 'lucide-react';
 import type { SubscriptionSummary } from '../types';
 
 interface TrialBannerProps {
@@ -10,10 +10,6 @@ export function TrialBanner({ subscription, onGoToBilling }: TrialBannerProps) {
   const days = subscription.daysRemaining ?? 0;
   const isCritical = days <= 1;
   const isUrgent = days <= 3 && !isCritical;
-
-  const whatsappSupportUrl = `https://wa.me/5511999999999?text=${encodeURIComponent(
-    'Olá! Estou testando o Hive ERP e gostaria de tirar uma dúvida sobre planos e ativação.'
-  )}`;
 
   if (isCritical) {
     return (

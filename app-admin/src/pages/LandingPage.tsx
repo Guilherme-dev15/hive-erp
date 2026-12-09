@@ -12,6 +12,7 @@ import {
   BarChart3,
   Sparkles,
 } from 'lucide-react';
+import { getSupportWhatsappUrl } from '../utils/supportWhatsapp';
 
 interface LandingPageProps {
   onStartTrial: () => void;
@@ -19,12 +20,9 @@ interface LandingPageProps {
 }
 
 export function LandingPage({ onStartTrial, onNavigate }: LandingPageProps) {
-  const supportWhatsapp =
-    (import.meta.env.VITE_SUPPORT_WHATSAPP as string | undefined)?.replace(/\D/g, '') ||
-    '5511978399326';
-  const whatsappUrl =
-    `https://wa.me/${supportWhatsapp}?text=` +
-    encodeURIComponent('Olá! Gostaria de conhecer o Hive ERP e agendar uma demonstração.');
+  const whatsappUrl = getSupportWhatsappUrl(
+    'Olá! Gostaria de conhecer o Hive ERP e agendar uma demonstração.',
+  );
 
   return (
     <div className="min-h-screen bg-[#f4f6f8] text-[#222226] font-sans">

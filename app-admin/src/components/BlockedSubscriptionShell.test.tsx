@@ -30,7 +30,10 @@ describe('BlockedSubscriptionShell', () => {
     expect(screen.getByText('HIVE ERP')).toBeInTheDocument();
     expect(screen.getByText('Pratas da Villa')).toBeInTheDocument();
     expect(screen.getByText(/Sua Vitrine Pública Continua 100% Online/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Suporte WhatsApp/i })).toBeInTheDocument();
+    const supportLink = screen.getByRole('link', { name: /Suporte WhatsApp/i });
+    expect(supportLink).toBeInTheDocument();
+    expect(supportLink.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/5511928243338\?text=/);
+    expect(supportLink.getAttribute('href')).not.toContain('5511999999999');
     expect(screen.getByTestId('child-content')).toBeInTheDocument();
   });
 });

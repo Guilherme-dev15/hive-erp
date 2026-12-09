@@ -40,4 +40,14 @@ describe('LandingPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Política de Privacidade/i }));
     expect(onNavigate).toHaveBeenCalledWith('/privacidade');
   });
+
+  it('direciona os botões de WhatsApp e Consultor para o número comercial oficial', () => {
+    render(<LandingPage onStartTrial={vi.fn()} onNavigate={vi.fn()} />);
+
+    const whatsappLink = screen.getByRole('link', { name: /Falar no WhatsApp/i });
+    const consultantLink = screen.getByRole('link', { name: /Falar com Consultor/i });
+
+    expect(whatsappLink.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/5511928243338\?text=/);
+    expect(consultantLink.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/5511928243338\?text=/);
+  });
 });
